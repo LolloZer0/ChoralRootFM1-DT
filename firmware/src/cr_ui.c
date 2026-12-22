@@ -61,6 +61,7 @@ static const uint8_t CU_MOD_OF_KEY_FM1[9] = {CR_MOD_6, CR_MOD_DIM, CR_MOD_M7, CR
                                              CR_MOD_9, 0xFFu, 0xFFu};
 #define CU_ROOT0 9u                               /* D4: Classic's first root key */
 #define CU_ROOT0_FM1 7u                           /* C4: FM-1's */
+#define CU_KEY_LOCK 6u                            /* B3 */
 #define CU_PICK0 9u                               /* D4: where the layers' pick maps start, in both layouts (the
                                                    * owner, 2026-10-16: the loop slots, naming, the KEY layer's tonic
                                                    * stay where they are) */
@@ -1705,6 +1706,7 @@ static struct {
     uint16_t kpick;                       /* bit k: chord key k was pressed in the KEY layer as its scale key (MAJ /
                                            * MIN; the others do nothing there): never posted to the engine, its
                                            * release neither latches nor posts (the latch behind the layer is kept) */
+    uint16_t fdrum;                       /* bit k: chord key k was pressed as a Finger Drum hit */
     uint8_t mpend;                        /* bit cr_mod_t: Pushed: the only latched extension, pressed again; let
                                            * go alone it goes off (another extension pressed meanwhile: it stays) */
     uint8_t tpend;                        /* bit cr_mod_t: LOCK: the only latched type, pressed again; let go alone
@@ -2957,7 +2959,7 @@ static struct {
     uint16_t gen, c0, nstep;                       /* crl.gen then; the cursor's step; steps */
     uint8_t ok, n, cnt, root, qx, vel;             /* its notes' length (steps); its events, the last one's chord, the loudest */
     uint8_t nf;                                    /* .. its notes are a part of a step: 1 .. 3 quarters (0: n steps) */
-    uint8_t ch;                                    /* .. one of its events is a chord (a voicing applies to it) */
+    uint8_t ch, has_chord;                         /* .. one is a chord (a voicing applies to it; has_chord: note controls) */
     int8_t rat, cond, voic, chance;                /* the step's properties (cr_loop_ed_prop; -1: it has none) */
 } cu_le;
 /* a loop event's chord name (its root and qx bytes): a progression's reference (cr_loop.h CRL_Q_PROG0) by its notes as
@@ -3031,7 +3033,8 @@ static void cu_le_sync(void)
     cu_le.cond = (int8_t)cr_loop_ed_prop(&crl, CRL_SP_COND);
     cu_le.voic = (int8_t)cr_loop_ed_prop(&crl, CRL_SP_VOIC);
     cu_le.chance = (int8_t)cr_loop_ed_prop(&crl, CRL_SP_CHANCE);
-    cu_le.cnt = cu_le.vel = cu_le.ch = 0;
+    cu_le.cnt = cu_le.vel = cu_le.ch = cu_le.has_chord = 0;
+    cu_le.root = cu_le.qx = 0;
     t0 = c0 * CRL_STEP;
     t1 = t0 + CRL_STEP;
     for (i = 0; i < crl.d.nev; i++) {
@@ -3039,10 +3042,13 @@ static void cu_le_sync(void)
         if ((e->layer & CRL_HID) || e->t < t0 || e->t >= t1)
             continue;
         cu_le.cnt = (uint8_t)(cu_le.cnt < 255u ? cu_le.cnt + 1u : 255u);
-        cu_le.root = e->root;                      /* (the last one written there names the step) */
-        cu_le.qx = e->qx;
-        if (e->qx >> 4)
-            cu_le.ch = 1;
+        if (!CRL_EV_DRUM(e)) {
+            cu_le.root = e->root;                  /* (the last chord written there names the step) */
+            cu_le.qx = e->qx;
+            cu_le.has_chord = 1;
+            if (e->qx >> 4)
+                cu_le.ch = 1;
+        }
         if (e->vel > cu_le.vel)
             cu_le.vel = e->vel;
     }
@@ -3105,7 +3111,7 @@ static void cu_picker(cr_screen_t *s, const char *const *items, uint32_t n, uint
                       const char *label, const char *footer);
 static void cu_row_trace(const cr_screen_t *s, const char *who, char *seen, uint32_t n);
 /* ------------------------------------------------------------- the beat --- */
-/* The SEQ layer's preset (the DRUMS plan, docs/MANUAL.md "The beat"): Metronome (the click, as ever) or Drums (a Grids
+/* The SEQ layer's preset (the DRUMS plan, docs/MANUAL.md "The beat"): Metronome (the click, as ever), Drums (a Grids
  * beat on CoralFlower's morph drum synth, cr_drum.c). GLO + SEQ is the beat on / off whatever the preset (cs.metro, the
  * block's metro_on); the preset, the kit and the drums' knobs are the session's drum block (cr_settings.h css_drum_t),
  * saved by the global save. The beat on, the drums play: free on the tempo, on a loop's grid while one plays or a take
@@ -3114,11 +3120,36 @@ static void cu_row_trace(const cr_screen_t *s, const char *who, char *seen, uint
  * preset, PRESETS starts / stops the beat, on every page; the keys play */
 #define CU_DR_NPAGE 8u
 enum { CU_DRP_PRESET, CU_DRP_BEAT, CU_DRP_KICK, CU_DRP_SNARE, CU_DRP_HATS, CU_DRP_KMIX, CU_DRP_SMIX, CU_DRP_HMIX };
+enum { CU_BP_METRO, CU_BP_DRUMS, CU_BP_FINGER };
+static int cu_finger(void) { return cs.beat_preset == CU_BP_FINGER; }
+static int cu_is_drums(void) { return cs.beat_preset == CU_BP_DRUMS || cu_finger(); }
+#if CR_DRUMS
+static int cu_fdrum_of(uint32_t k, uint32_t *sn, int *acc)
+{
+    static const uint8_t FM1_SN[7] = {DSS_KICK, DSS_KICK, DSS_SNARE, DSS_CLAP, DSS_HATC, DSS_HATC, DSS_HATO};
+    static const uint8_t FM1_ACC[7] = {0, 1, 1, 1, 0, 1, 1};
+    static const uint8_t CLASSIC_SN[9] = {DSS_KICK, DSS_KICK, DSS_SNARE, DSS_SNARE, DSS_CLAP,
+                                          DSS_HATC, 0, DSS_HATC, DSS_HATO};
+    static const uint8_t CLASSIC_ACC[9] = {0, 1, 0, 1, 1, 0, 0, 1, 1};
+    if (cu_fm1()) {
+        if (k >= 7u)
+            return 0;
+        *sn = FM1_SN[k];
+        *acc = FM1_ACC[k];
+    } else {
+        if (k >= 9u || k == CU_KEY_LOCK)
+            return 0;
+        *sn = CLASSIC_SN[k];
+        *acc = CLASSIC_ACC[k];
+    }
+    return 1;
+}
+#endif
                                                   /* (3y303: a Mix page a drum, after the three drums' pages; the one
                                                    * Mix page of 0.40 had a send a drum) */
 static const uint8_t CU_DRUM_DEF[3][4] = {{12, 64, 32, 72}, {12, 64, 32, 64}, {12, 64, 32, 88}};   /* Tune Decay
                                                                  * Character Fill: kick, snare, hats */
-static uint8_t cu_drums_ok;                       /* Drums is what plays (the kit and the map in RAM) */
+static uint8_t cu_drums_ok;                       /* the drum kit is loaded (and the map too, for Drums) */
 static uint8_t cu_beat_sent[2] = {0xFF, 0xFF};    /* the click and the drums as last posted (a repost restarts them) */
 static struct { uint8_t hitn[3]; uint32_t t[3]; } cu_bt;   /* the drums' last hits seen (the screens' thumps) */
 
@@ -3146,7 +3177,8 @@ static void cu_drum_defaults(void)                /* the drum block's defaults (
 static void cu_beat_post(int force)
 {
     uint32_t on[2], i;
-    int drums = cs.beat_preset == 1u;
+    int drums = cs.beat_preset == CU_BP_DRUMS;
+    int finger = cu_finger();
 #if CR_DRUMS
     for (i = 0; i < 3u; i++) {
         crd_knob[i].tune = cs.dr[i][0];
@@ -3166,12 +3198,15 @@ static void cu_beat_post(int force)
     crd_beat_dens(cs.dr_dens);
     if (drums)
         drums = crd_kit_load(cs.dr_kit) && crd_beat_blend(cs.dr_x * 2u, cs.dr_y * 2u);
+    if (finger)
+        finger = crd_kit_load(cs.dr_kit);
 #else
     (void)i;
     drums = 0;
+    finger = 0;
 #endif
-    cu_drums_ok = (uint8_t)drums;
-    on[0] = cs.metro && !drums;
+    cu_drums_ok = (uint8_t)(drums | finger);
+    on[0] = cs.metro && !drums && !finger;
     on[1] = cs.metro && drums;
     if (force || on[0] != cu_beat_sent[0])
         cr_post(CRE_LOOP, LP_METRO, 0, (int32_t)on[0]);
@@ -3203,7 +3238,7 @@ static uint32_t cu_beat_pulse(uint32_t d, uint32_t now, uint32_t ms)
 /* the home pages' beat chip (the view): the beat's blocks, the roundel with Drums */
 static void cu_beat_chip(cr_screen_t *s, uint32_t now)
 {
-    if (!s->header || !cs.metro)
+    if (!s->header || !cs.metro || cu_finger())
         return;
     cu_beat_track(now);
     s->beat_on = cu_drums_ok ? 2u : 1u;
@@ -3225,25 +3260,26 @@ static void cu_beat_turn(int32_t s);
 static void cu_metro_toggle(void)
 {
     cu_metro_set(!cs.metro);
-    if (cs.beat_preset == 1u && cu_drums_ok)
+    if (cs.beat_preset == CU_BP_DRUMS && cu_drums_ok)
         cu_message(cs.metro ? "drums on" : "drums off", CR_COL_MAGENTA);
     else
         cu_message(cs.metro ? "metronome on" : "metronome off", CR_COL_WHITE);
-    cu_trace("metro: %s%s\n", cs.metro ? "on" : "off", cs.beat_preset == 1u ? " (drums)" : "");
+    cu_trace("metro: %s%s\n", cs.metro ? "on" : "off", cs.beat_preset == CU_BP_DRUMS ? " (drums)" : "");
 }
 
-/* the SEQ layer's knobs (cu.mpage: the page; Metronome has the preset page alone). Page 0: Level (the click's or the
- * drums'), Meter (4/4 3/4 6/8), Kit (Drums), Beat (on / off). Beat: Map X, Map Y, Density, Chaos. Kick, Snare, Hats:
- * Tune (-12 .. +12 semitones), Decay, Character, Fill. Kick Mix, Snare Mix, Hats Mix (3y303): the drum's sends into
- * the Chorus, the Delay, the Reverb (the FX layer's step, cu_send_step), its Level (64 as voiced) */
+/* the SEQ layer's knobs (cu.mpage: the page; Metronome has the preset page alone, Drums and Finger Drum share the rest).
+ * Page 0: Level (the click's or the drums'), Meter (4/4 3/4 6/8), Kit (Drums), Beat (on / off). Beat: Map X, Map Y,
+ * Density, Chaos. Kick, Snare, Hats: Tune (-12 .. +12 semitones), Decay, Character, Fill. Kick Mix, Snare Mix, Hats
+ * Mix (3y303): the drum's sends into the Chorus, the Delay, the Reverb (the FX layer's step, cu_send_step), its Level
+ * (64 as voiced) */
 static void cu_drum_knob(uint32_t knob, int32_t s)
 {
-    uint32_t pg = cs.beat_preset == 1u ? cu.mpage : 0u, d;
+    uint32_t pg = cu_is_drums() ? cu.mpage : 0u, d;
     int32_t v;
     uint8_t *p = 0;
     if (pg == CU_DRP_PRESET) {
         if (knob == 0u) {
-            if (cs.beat_preset == 1u) {
+            if (cu_is_drums()) {
                 v = cs.dr_level + s * 5;
                 cs.dr_level = (uint8_t)(v < 0 ? 0 : v > 100 ? 100 : v);
                 cu_beat_post(0);
@@ -3259,7 +3295,7 @@ static void cu_drum_knob(uint32_t knob, int32_t s)
             cu_layer_pick(L_METRO, v < 0 ? 0 : v >= (int32_t)CRL_NSIG ? (int32_t)CRL_NSIG - 1 : v);
             cu_trace("metro: knob 2 meter %s\n", CU_SIG[cs.metro_sig]);
         } else if (knob == 2u) {
-            if (cs.beat_preset != 1u)
+            if (!cu_is_drums())
                 return;
 #if CR_DRUMS
             v = (int32_t)cs.dr_kit + (s > 0 ? 1 : -1);
@@ -3268,7 +3304,8 @@ static void cu_drum_knob(uint32_t knob, int32_t s)
             cu_trace("metro: knob 3 kit %s\n", CRD_KIT_NAME[cs.dr_kit]);
 #endif
         } else {
-            cu_beat_turn(s);                       /* (as PRESETS: the beat on / off) */
+            if (!cu_finger())
+                cu_beat_turn(s);                   /* (as PRESETS: the beat on / off) */
         }
         cu_hot_set(L_METRO, knob);
         return;
@@ -3299,22 +3336,25 @@ static void cu_drum_knob(uint32_t knob, int32_t s)
     cu_hot_set(L_METRO, knob);
 }
 /* ALGORITHM in the SEQ layer, the preset page alone (the owner: "I would make the ALGO knob change between Metronome
- * and Drums", and after 3y303: "Algo knob should only switch the drum machine on the first page"): a detent right
- * Drums, left Metronome (the encoder turns, it has no press: the PLAY menu's ALGORITHM picks its record mode the same
- * way). The pages after the preset's are Drums' alone; on Beat, Kick, Snare, Hats ALGORITHM does nothing, on the Mix
- * pages it is the drum's Filter (cu_drum_enc, 3y305) */
+ * and Drums", and after 3y303: "Algo knob should only switch the drum machine on the first page"): it steps between
+ * Metronome, Drums and Finger Drum (the encoder turns, it has no press: the PLAY menu's ALGORITHM picks its record
+ * mode the same way). The pages after the preset's are shared by Drums and Finger Drum; on Beat, Kick, Snare, Hats
+ * ALGORITHM does nothing, on the Mix pages it is the drum's Filter (cu_drum_enc, 3y305) */
 static void cu_beat_preset_turn(int32_t s)
 {
-    uint32_t v = s > 0 ? 1u : 0u;
+    int32_t v = (int32_t)cs.beat_preset + (s > 0 ? 1 : -1);
+    v = v < CU_BP_METRO ? CU_BP_METRO : v > CU_BP_FINGER ? CU_BP_FINGER : v;
     if (v == cs.beat_preset)
         return;
     cs.beat_preset = (uint8_t)v;
-    if (!v)
+    if (v == CU_BP_METRO)
         cu.mpage = 0;
     cu_hot.knob = 0;
     cu_beat_post(0);
-    cu_message(v ? "Drums" : "Metronome", v ? CR_COL_MAGENTA : CR_COL_WHITE);
-    cu_trace("metro: algorithm preset %s\n", v ? "drums" : "metronome");
+    cu_message(v == CU_BP_METRO ? "Metronome" : v == CU_BP_DRUMS ? "Drums" : "Finger Drum",
+               v == CU_BP_METRO ? CR_COL_WHITE : CR_COL_MAGENTA);
+    cu_trace("metro: algorithm preset %s\n", v == CU_BP_METRO ? "metronome" :
+             v == CU_BP_DRUMS ? "drums" : "finger drum");
 }
 /* PRESETS in the SEQ layer, every page but the Mix pages ("with the PRESETS knob it should start/stop the drums or
  * metronome"; on the Mix pages the drum's Drive, 3y305): a detent right starts the beat, left stops it (as the PLAY
@@ -3340,12 +3380,12 @@ static void cu_drum_enc(int drive, int32_t s)
     cu_dr_enc.until = fm1_ms + CU_HOT_MS;
     cu_trace("metro: mix drum %u filter %u drive %u\n", (unsigned)d, (unsigned)cs.dr_flt[d], (unsigned)cs.dr_drv[d]);
 }
-/* SELECT in the SEQ layer: the page (Drums: the preset, Beat, Kick, Snare, Hats, Kick Mix, Snare Mix, Hats Mix;
- * Metronome: the one page) */
+/* SELECT in the SEQ layer: the page (Drums/Finger Drum: the preset, Beat, Kick, Snare, Hats, Kick Mix, Snare Mix,
+ * Hats Mix; Metronome: the one page) */
 static void cu_drum_page(int32_t s)
 {
     int32_t pg = (int32_t)cu.mpage + (s > 0 ? 1 : -1);
-    if (cs.beat_preset != 1u)
+    if (!cu_is_drums())
         return;
     pg = pg < 0 ? 0 : pg >= (int32_t)CU_DR_NPAGE ? (int32_t)CU_DR_NPAGE - 1 : pg;
     if ((uint32_t)pg != cu.mpage) {
@@ -3375,31 +3415,34 @@ static void cu_drum_screen(cr_screen_t *s)
                                                 "Hats Mix"};
     static char seen[48];
     const char *it[CU_DR_NPAGE];
-    uint32_t drums = cs.beat_preset == 1u, pg = drums ? cu.mpage % CU_DR_NPAGE : 0u, now = cu_now(), k, d;
+    uint32_t drums = cs.beat_preset == CU_BP_DRUMS, finger = cu_finger();
+    uint32_t pg = cu_is_drums() ? cu.mpage % CU_DR_NPAGE : 0u, now = cu_now(), k, d;
     char b[12];
     for (k = 0; k < CU_DR_NPAGE; k++)
         it[k] = PG[k];
     if (!drums)
-        it[0] = "Metronome";
+        it[0] = finger ? "Finger Drum" : "Metronome";
     cu_beat_track(now);
-    cu_picker(s, it, drums ? CU_DR_NPAGE : 1u, pg, drums ? CR_COL_MAGENTA : CR_COL_WHITE, "", "");
+    cu_picker(s, it, cu_is_drums() ? CU_DR_NPAGE : 1u, pg, drums || finger ? CR_COL_MAGENTA : CR_COL_WHITE, "", "");
     s->kind = CR_K_DRUM;
     s->orient = 1;
     s->dr_page = (uint8_t)pg;
-    s->dr_preset = (uint8_t)drums;
+    s->dr_preset = (uint8_t)cs.beat_preset;
     s->dr_steps = (uint8_t)(cs.metro_sig == CRL_SIG_44 ? 32u : 24u);
 #if CR_DRUMS
     s->dr_step = crd_now <= s->dr_steps ? crd_now : 0u;
 #endif
     if (pg == CU_DRP_PRESET) {
-        cu_int(b, drums ? cs.dr_level : cs.metro_vol, 0, sizeof b);
-        cu_dr_cell(&s->cell[0][0], drums ? "Level" : "Click", b, CR_G_BAR, (drums ? cs.dr_level : cs.metro_vol) * 255u / 100u);
+        cu_int(b, drums || finger ? cs.dr_level : cs.metro_vol, 0, sizeof b);
+        cu_dr_cell(&s->cell[0][0], drums || finger ? "Level" : "Click", b, CR_G_BAR,
+                   (drums || finger ? cs.dr_level : cs.metro_vol) * 255u / 100u);
         cu_dr_cell(&s->cell[0][1], "Meter", CU_SIG[cs.metro_sig % CRL_NSIG], CR_G_NONE, 0);
 #if CR_DRUMS
-        if (drums)
+        if (drums || finger)
             cu_dr_cell(&s->cell[0][2], "Kit", CRD_KIT_NAME[cs.dr_kit % CRD_NKIT], CR_G_NONE, 0);
 #endif
-        cu_dr_cell(&s->cell[0][3], "Beat", cs.metro ? "On" : "Off", CR_G_GATE, cs.metro ? 255u : 26u);
+        cu_dr_cell(&s->cell[0][3], finger ? "Keys" : "Beat", finger ? "Drums" : cs.metro ? "On" : "Off",
+                   finger ? CR_G_NONE : CR_G_GATE, finger ? 0u : cs.metro ? 255u : 26u);
     } else if (pg >= CU_DRP_KMIX) {               /* (3y303) the drum's three sends, read as the FX layer's, and
                                                    * its Level in per cent of the kit's (64: 100%) */
         static const char *const L[3] = {"Chorus", "Delay", "Reverb"};
@@ -3600,8 +3643,8 @@ static void cu_ledit_transpose(int32_t s)
 {
     int32_t d = s;
     int ok = 0;
-    if (!cu_le.cnt) {
-        cu_trace("loopedit: transpose: the step is empty\n");
+    if (!cu_le.has_chord) {
+        cu_trace("loopedit: transpose: the step has no chord\n");
         return;
     }
     if (!cu_le_tr_hot()) {
@@ -3639,8 +3682,8 @@ static void cu_ledit_knob(uint32_t knob, int32_t s)
                                                     * keeps its length; a long note sounds over the steps after it,
                                                     * which still play. One scale: 0 .. 2 the parts, 3 .. 66 the steps */
         int32_t cur = cu_le.nf ? (int32_t)cu_le.nf - 1 : (int32_t)cu_le.n + 2, v = cur + s;
-        if (!cu_le.cnt)
-            return;                                /* (an empty step: its cell shows "-") */
+        if (!cu_le.has_chord)
+            return;                                /* (an empty step or a drum-only step: no note length) */
         v = v < 0 ? 0 : v > (int32_t)CRL_STEPS + 2 ? (int32_t)CRL_STEPS + 2 : v;
         if (v != cur) {
             fm1_irq_off();
@@ -3694,7 +3737,7 @@ static void cu_ledit_cells(cr_screen_t *s)
             cu_le_voic_txt(s->cell[0][2].value, sizeof s->cell[0][2].value);
         } else
             s->cell[0][0].flags = s->cell[0][1].flags = s->cell[0][2].flags = CR_CF_ON | CR_CF_DIM;
-        if (cu_le.cnt) {                           /* Transpose: the root note of the step's name; hot: this turn's sum */
+        if (cu_le.has_chord) {                     /* Transpose: the root note of the step's name; hot: this turn's sum */
             if (cu_le_tr_hot() && cu_le_tr.sum)
                 cu_int(s->cell[0][3].value, cu_le_tr.sum, 1, sizeof s->cell[0][3].value);
             else if (CRL_EV_PROG(cu_le.qx))        /* (a progression's chord: its transpose) */
@@ -3710,16 +3753,19 @@ static void cu_ledit_cells(cr_screen_t *s)
         return;
     }
     cu_int(s->cell[0][1].value, (int32_t)cu_le.nstep, 0, sizeof s->cell[0][1].value);
-    if (cu_le.cnt) {
+    if (cu_le.has_chord) {
         if (cu_le.nf)
             cu_cpy(s->cell[0][0].value, CU_LE_FRAC[cu_le.nf & 3u], sizeof s->cell[0][0].value);
         else
             cu_int(s->cell[0][0].value, cu_le.n, 0, sizeof s->cell[0][0].value);
+    } else
+        s->cell[0][0].flags = CR_CF_ON | CR_CF_DIM;
+    if (cu_le.cnt) {
         cu_int(s->cell[0][3].value, cu_le.vel, 0, sizeof s->cell[0][3].value);
         s->cell[0][3].glyph = CR_G_BAR;
         s->cell[0][3].pct = (uint8_t)(cu_le.vel * 2u);
     } else
-        s->cell[0][0].flags = s->cell[0][3].flags = CR_CF_ON | CR_CF_DIM;
+        s->cell[0][3].flags = CR_CF_ON | CR_CF_DIM;
     if (cu_le.chance >= 0) {
         cu_int(s->cell[0][2].value, CRL_CHANCE_PCT((uint32_t)cu_le.chance), 0, sizeof s->cell[0][2].value);
         cu_cat(s->cell[0][2].value, "%", sizeof s->cell[0][2].value);
@@ -4904,7 +4950,6 @@ static int32_t cu_layer_count(uint32_t l)
  * That is the layer's "keys: pick" (the default). OPT (GLO) tapped in the layer switches to "keys: play" and back
  * (cs.key_play, saved: settings v13): the roots and the chord block play exactly as outside the layer, so the key is
  * heard while KNOB 1..4 change it (as the PLAY menu's Keys, docs/LOOPER-MODES.md) */
-#define CU_KEY_LOCK 6u                             /* B3 */
 #define CU_KEY_MIN 3u                              /* G#3 (CU_MOD_OF_KEY) */
 #define CU_KEY_MAJ 5u                              /* A#3 */
 static int cu_key_pick(void) { return cu_layer() == L_KEY && !cs.key_play; }   /* (keys: play: the chord block's own job) */
@@ -5896,6 +5941,15 @@ static void cu_key_press(uint32_t k)
                     cu.kpick_t0 = cu_now();
                 cu_key_scale(k);
             }
+#if CR_DRUMS
+        } else if (cu_finger()) {
+            uint32_t sn;
+            int acc;
+            if (cu_fdrum_of(k, &sn, &acc)) {
+                cu.fdrum |= (uint16_t)(1u << k);
+                crd_live_hit(sn, acc);
+            }
+#endif
         } else if (cu_fm1() && ((CU_TK_MASK >> k) & 1u))
             cu_tk_press(k);
         else if (cu_mod_of(k) != 0xFFu)
@@ -5981,6 +6035,10 @@ static void cu_key_release(uint32_t k)
             cu.kpick &= (uint16_t)~(1u << k);
             cu_key_scale_up(k);
         }
+#if CR_DRUMS
+        else if ((cu.fdrum >> k) & 1u)
+            cu.fdrum &= (uint16_t)~(1u << k);
+#endif
         else if (cu_fm1() && ((CU_TK_MASK >> k) & 1u))
             cu_tk_release(k);
         else if (cu_mod_of(k) != 0xFFu)
@@ -6495,7 +6553,7 @@ static void cu_knob(uint32_t role, int32_t s)
                                                     * but on the Mix pages, ALGORITHM picks the preset (Metronome /
                                                     * Drums) on the preset page; the Mix pages: the drum's Filter and
                                                     * Drive (3y304) */
-        uint32_t pg = cs.beat_preset == 1u ? cu.mpage : 0u;
+        uint32_t pg = cu_is_drums() ? cu.mpage : 0u;
         if (pg >= CU_DRP_KMIX)
             cu_drum_enc(role == EN_PRESET, s);   /* (3y305: PRESETS the Drive, ALGORITHM the Filter: the knobs' order) */
         else if (role == EN_PRESET)
@@ -7897,6 +7955,15 @@ static void cr_leds(void)
             }
             continue;
         }
+#if CR_DRUMS
+        if (CU_FN_KEYS && cu_finger()) {
+            uint32_t ds;
+            int acc;
+            if (cu_fdrum_of(k, &ds, &acc))
+                cu_led((cu.fdrum >> k) & 1u ? nl : nd, CU_LK(k), 1);
+            continue;
+        }
+#endif
         if (cu_fm1() && ((CU_TK_MASK >> k) & 1u))   /* FM-1's type keys: held, or latched (SUS: the pair lit) */
             cu_led(nl, CU_LK(k), (int)(((cu.tk_held | cu_tk_keys_of(cu.mlatch)) >> k) & 1u));
         else
@@ -8739,7 +8806,7 @@ static void cu_lm_marks(uint32_t start, uint32_t span, uint32_t mid)   /* window
             uint32_t st = e->t / g;
             if (st >= start && st < start + span)
                 cu_lmc.lane[0] |= (uint64_t)1 << (st - start);
-            if (e->t == cur) {                     /* (the last one written there names the cursor's step) */
+            if (e->t == cur && !CRL_EV_DRUM(e)) {  /* (the last chord written there names the cursor's step) */
                 cu_lmc.cur_ok = 1;
                 cu_lmc.cur_root = e->root;
                 cu_lmc.cur_qx = e->qx;
@@ -8866,11 +8933,13 @@ static void cu_loopmenu(cr_screen_t *s, uint32_t now)
             cu_cpy(s->sub, r, sizeof s->sub);
             cu_cat(s->sub, q, sizeof s->sub);
             cu_cat(s->sub, sup, sizeof s->sub);
-        } else if (cu_le.cnt) {
+        } else if (cu_le.has_chord) {
             cu_ev_name(cu_le.root, cu_le.qx, r, q, sup);
             cu_cpy(s->sub, r, sizeof s->sub);
             cu_cat(s->sub, q, sizeof s->sub);
             cu_cat(s->sub, sup, sizeof s->sub);
+        } else if (cu_le.cnt) {
+            cu_cpy(s->sub, "Drums", sizeof s->sub);
             if (cu_le.voic > 0 && cu_le.ch) {   /* a fixed voicing, blue after the chord (Follow: nothing; a
                                                     * single note or a bass-side note is not voiced: nothing) */
                 cu_cat(s->sub, "\t", sizeof s->sub);

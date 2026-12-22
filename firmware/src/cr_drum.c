@@ -146,6 +146,7 @@ static uint8_t crd_kit_ok CRD_BSS;               /* 1: crd_kit holds a kit; 0: n
 static crd_knob_t crd_knob[CRD_N] CRD_DATA = {{12, 64, 32, 72}, {12, 64, 32, 64}, {12, 64, 32, 88}}; /* (cr_ui.c's defaults
                                                   * too: CU_DRUM_DEF) */
 static ds_voice_t crd_v[DSS_N] CRD_BSS;
+static volatile uint16_t crd_live_q CRD_BSS;      /* live hits from the UI: soft bits 0..4, accented bits 8..12 */
 static int32_t ds_rng CRD_DATA = 0x2F6B1D3;      /* VARY's dice (one for every sound: the hits' order picks) */
 
 #define CRD_P16(p16) pitch_inc((uint32_t)clamp((p16), 0, 2047))
@@ -602,6 +603,60 @@ static __attribute__((noinline)) void crd_hit(uint32_t sn, int acc)
     ds_strike(&crd_v[sn], &crd_kit, sn, (int32_t)m, kn->tune, kn->decay, lvl);
     if (lv != 64u)                                       /* the drum's Level (3y303): x lv / 64 on the hit's gain */
         crd_v[sn].out = (crd_v[sn].out * (int32_t)lv) >> 6;
+}
+
+/* the UI's live hit queue (main loop -> audio ISR); a bit per sound and accent */
+static void crd_live_hit(uint32_t sn, int acc)
+{
+    uint32_t bit;
+    if (sn >= DSS_N)
+        return;
+    bit = sn + (acc ? 8u : 0u);
+    CRD_IRQ_OFF();
+    crd_live_q |= (uint16_t)(1u << bit);
+    CRD_IRQ_ON();
+}
+
+/* a live sound: no snare / clap crossfade, so each triggered voice is at full level */
+static __attribute__((noinline)) void crd_hit_live_level(uint32_t sn, int acc, uint32_t velocity)
+{
+    const crd_knob_t *kn;
+    uint32_t d, lvl, lv;
+    if (sn >= DSS_N || !crd_kit_ok)
+        return;
+    d = CRD_DRUM_OF[sn];
+    kn = &crd_knob[sn == DSS_KICK ? CRD_KICK : sn <= DSS_CLAP ? CRD_SNARE : CRD_HAT];
+    crd_acc[d] = (uint8_t)(acc != 0);
+    crd_hitn[d]++;
+    lvl = (uint32_t)crd_level * (velocity > 100u ? 100u : velocity) / 100u;
+    lv = crd_lvl[d];
+    if (!lvl || !lv)
+        return;
+    if (sn == DSS_HATC)
+        crd_v[DSS_HATO].choke = 1;
+    ds_strike(&crd_v[sn], &crd_kit, sn, kn->chr, kn->tune, kn->decay, lvl);
+    if (lv != 64u)
+        crd_v[sn].out = (crd_v[sn].out * (int32_t)lv) >> 6;
+}
+
+static void crd_hit_live(uint32_t sn, int acc)
+{
+    crd_hit_live_level(sn, acc, acc ? 100u : 70u);
+}
+
+/* drain the UI's queue on core 0, before the audio block is handed to core 1 */
+static uint16_t crd_live_drain(void)
+{
+    uint16_t q = crd_live_q;
+    uint32_t sn;
+    crd_live_q = 0;
+    for (sn = 0; sn < DSS_N; sn++) {
+        if ((q >> sn) & 1u)
+            crd_hit_live(sn, 0);
+        if ((q >> (sn + 8u)) & 1u)
+            crd_hit_live(sn, 1);
+    }
+    return q;
 }
 
 /* the beat's step st (0..31) now (the ISR, cr_loop.c's grid: choralroot.c mix_block) */

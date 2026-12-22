@@ -959,6 +959,9 @@ static void cr_out_init(void)                    /* power-on (the audio ISR may 
                                                   * over them, cr_settings.c css_apply) */
 #endif
     cr_loop_init(&crl);
+#if CR_DRUMS
+    cr_loop_drum_sink(&crl, crd_hit_live_level);
+#endif
     crl_stage_busy = 0;
     cr_now_ms = cr_ms_rem = cr_clk_acc = 0;
     cr_evq_r = cr_evq_w = 0;

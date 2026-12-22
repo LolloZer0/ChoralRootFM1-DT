@@ -1096,7 +1096,7 @@ static void css_drum_put(const cr_session_t *x)
     cu_drum_defaults();
     if (!d || !d->ver || d->ver > CSS_DRUM_VERSION)
         return;
-    if (d->preset <= 1u) cs.beat_preset = d->preset;
+    if (d->preset <= 2u) cs.beat_preset = d->preset;
 #if CR_DRUMS
     if (d->kit < CRD_NKIT) cs.dr_kit = d->kit;
 #endif

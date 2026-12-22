@@ -1149,12 +1149,14 @@ one to three short gaps in it ([What the FM-1 remembers](#what-the-fm-1-remember
 - From anywhere outside the sound editor, **hold OPT (GLO) and tap SEQ** for the same thing
   (`metronome on`). SEQ tapped by itself opens the loop editor (until 0.18 it was the click).
 - Hold SEQ for **the SEQ key's hold menu, the beat's** (also from the loop editor, new in 0.40). Its first page is
-  the preset: two tiles, **Metronome** (the click, as ever) and **Drums** (new in 0.40, [below](#the-drums)).
-  On the first page **ALGORITHM** picks the preset (a turn right Drums, left Metronome; new in 0.41: on the other
+  the preset: **Metronome** (the click, as ever), **Drums** (new in 0.40, [below](#the-drums)) or **Finger Drum**.
+  On the first page **ALGORITHM** picks the preset (one detent moves between adjacent modes; new in 0.41: on the other
   pages it does nothing, and on the Mix pages it is the drum's Filter), and **PRESETS** starts and stops the beat on
   every page but the Mix pages, where it is the drum's Drive (right on, left off; a tap of SEQ does the same). KNOB 1 is the level (the click's, or the
-  drums'), KNOB 2 the time signature, 4/4, 3/4 or 6/8, with Drums KNOB 3 the kit, and KNOB 4 shows the beat on or off
-  (and turns it too). The keys play as usual in this menu. OPT + SELECT sets the click's level without opening the
+  drums'), KNOB 2 the time signature, 4/4, 3/4 or 6/8, with either drum mode KNOB 3 the kit. KNOB 4 shows and toggles
+  the beat in Metronome and Drums; in Finger Drum it shows **Keys: Drums** and does not start the beat. Finger Drum
+  uses the chord-block keys for live drum hits while the right-hand root keys continue to play normally. The keys play
+  as usual in this menu. OPT + SELECT sets the click's level without opening the
   menu. (Until 0.39 SELECT and D4, E4, F4 picked the time signature here and KNOB 1 was the level.)
 - The click follows MASTER (new in 0.40), the count-in's too. It is not part of the USB recording.
 
@@ -1162,6 +1164,10 @@ one to three short gaps in it ([What the FM-1 remembers](#what-the-fm-1-remember
 
 New in 0.40. With the preset on **Drums** the beat is a drum machine instead of the click: a kick, a snare that
 turns into a clap, and closed and open hats, playing a beat you morph rather than program.
+
+**Finger Drum** uses the same six kits without running the Grids beat. The left-hand chord-block keys trigger individual
+drum voices; the FM-1 layout has soft and accented kicks and closed hats, plus snare, clap and open hat, while Classic
+keeps B3 as LOCK. The right-hand root keys remain playable alongside the drum keys.
 
 - **The beat** comes from Mutable Instruments' **Grids**: a map of 25 drum patterns on a 5 x 5 grid. You pick a place
   on the map, and the beat there is a blend of the four patterns around it. Each drum hits where its pattern is strong
@@ -1173,8 +1179,8 @@ turns into a clap, and closed and open hats, playing a beat you morph rather tha
 - **On is playing.** With nothing playing they start at once, on the tempo. When a loop starts they follow it: LOOP's
   start is bar 1 for them too, and they stay in step with its bars; under a take they start with it (in the count-in,
   in step with its clicks). When the loop stops they keep going. Turned on while a loop plays, they come in on its
-  next beat. **They are never part of a loop**: nothing of them is recorded or saved in a slot (they are in the sound
-  that goes out, USB recording included).
+  next beat. Grids' beat is not recorded into loops; Finger Drum hits are semantic loop events and use the active kit
+  and drum mix when played back.
 - **3/4 and 6/8**: Grids' patterns are bars of 4/4; in 3/4 and 6/8 the drums play the first three quarters of each.
 
 With Drums, **SELECT** turns the menu's pages after the preset page:
@@ -1248,13 +1254,13 @@ and keep the chord sound.
 With the settings a new FM-1 has (length Free, mode Overwrite):
 
 1. Tap REC. REC lights, the top line reads `Rec · Overwrite`, the message says `rec: play to start`.
-2. Play. The first chord starts the take; REC blinks and the top line counts bars and beats (`Rec 2.3`).
+2. Play a chord or Finger Drum hit. The first event starts the take; REC blinks and the top line counts bars and beats (`Rec 2.3`).
 3. Tap REC or LOOP. `loop recorded`: the loop plays at once, at the length you played.
 4. LOOP stops and starts it. The loop is in memory now; **hold SAVE** to keep it over a power-off
    ([Slots and saving](#slots-and-saving)).
 
 Tapping REC again starts over: the loop stops and REC is armed, and the old loop is replaced only when you play the
-first chord. Tap REC once more before that and it is `cancelled`, the old loop intact.
+first chord or Finger Drum hit. Tap REC once more before that and it is `cancelled`, the old loop intact.
 
 The lights and the top line tell you where you are: REC lit is armed, REC blinking is recording, LOOP lit means the
 slot holds a loop, its green light means it plays. The small dial at the right of the top line fills once per loop;
@@ -1286,7 +1292,7 @@ While a loop records or plays, the middle of the menu is a timeline: the bars, a
 playhead. These settings are kept by a global save (SAVE held), like the rest of how the FM-1 is set up to play.
 (Until 0.17 SELECT set the length, Level was on KNOB 3 and the keys' job was also a cell on KNOB 4.)
 
-- **Length.** Free: REC arms, the first chord starts the take, and it is as long as you play. With a number of bars,
+- **Length.** Free: REC arms, the first chord or Finger Drum hit starts the take, and it is as long as you play. With a number of bars,
   REC starts a one-bar count-in (the screen counts the beats down inside a red ring, with a click), then records
   exactly that many bars and plays by itself. Ending such a take early rounds it up to whole bars.
 - **Rate** makes the loop run faster or slower against the tempo: x2 plays it twice in the time it took to record, x1/2
@@ -1321,11 +1327,15 @@ next REC.
 | --- | --- | --- |
 | **Overwrite** | a new take | a new take that replaces the loop (it is replaced when the take starts) |
 | **Advance** | a new take | moves to the next slot (after 10 comes 1), saves the loop it leaves, and records a new take there |
-| **Overdub** | a new take | arms an overdub (it starts the loop if it was stopped): the next chord opens a new layer on top. REC ends the layer; LOOP ends it and stops |
+| **Overdub** | a new take | arms an overdub (it starts the loop if it was stopped): the next chord or Finger Drum hit opens a new layer on top. REC ends the layer; LOOP ends it and stops |
 | **Replace** | a new take | as Overdub, but while you hold a chord the older chords under it are taken out. Undo brings them back |
 | **Step** | step entry | step entry (the loop there is replaced when you finish) |
 
 While an overdub is armed or running the top line reads `Dub 3.2` (`Rep 3.2` for Replace).
+
+Finger Drum hits are one-shot events: they can start a drum-only Layer 1, and chords or more drum hits can be added in
+later overdub layers. Holding REC to undo removes the newest layer only; earlier drums remain. Playback uses the
+currently selected kit and drum levels, so recorded hits stay compatible with kit changes.
 
 **Step entry** writes chords one step at a time, with no clock running, the way a step sequencer does. **A step is a
 sixteenth note: 16 steps are a bar** of 4/4 (12 in 3/4 and 6/8), and a pattern has up to **64 steps** (four bars). The
@@ -2722,7 +2732,7 @@ More: [BOOT-SAFETY.md](BOOT-SAFETY.md), [INSTALL-COMPAT.md](INSTALL-COMPAT.md), 
 | No bass | the bass is off (a new unit, a reset, or you switched it off) | tap BASS |
 | The bass layer's keys make no sound | its keys are on pick (`keys pick`, GLO lit) | tap GLO in the layer, or close it |
 | The loop plays but is silent | its Level is 0 | PLAY menu, page 2, KNOB 1 |
-| REC replaced my loop | the record mode is Overwrite | PLAY menu, ALGORITHM: Overdub. Before the first chord, REC again cancels |
+| REC replaced my loop | the record mode is Overwrite | PLAY menu, ALGORITHM: Overdub. Before the first chord or Finger Drum hit, REC again cancels |
 | In step entry two notes land on the same step | they were held together | let go of the first before pressing the next; OCT- goes back |
 | Step entry says `64 steps: full` | a pattern has 64 steps at most | REC to finish; OCT- to go back and change a step |
 | HOME does not change the view | the view is locked | HOME held, KNOB 1: Lock Off |
@@ -2776,7 +2786,7 @@ is the exception: held again it switches between the chords' and the bass's PERF
 | HOME | HOME | back; on the view: next view | 0.6 s: the view menu (SELECT view · KNOB 1 lock) |
 | SAVE | SAVE | the save menu: SELECT Overwrite / Save as new / Favorite / Favorites filter / Favorite type · KNOB 1 value · KNOB 2 filter · 3 type · 4 favorite · OCT+ saves · held 1 s: delete / reset | **the global save**: everything as it is now, and the loop (`saved`). With GLO, both held 1 s: revert (`reverted`) |
 | ARP | PERF | performance on / off, both parts (in its layers too) | PERF layer (the chords): SELECT mode (Off first) · KNOB 1-4 its parameters. With BASS (ENV) held: the Bass PERF layer, the same for the bass (Off, Follow, the modes). Held again in a PERF layer: the other part's |
-| SEQ | SEQ | the loop editor; in it: the PLAY menu; in the PLAY menu: leave. With GLO held: the beat on / off | its hold menu (the beat; from the loop editor too): ALGORITHM Preset (Metronome / Drums; the first page only) · PRESETS the beat on / off (not on the Mix pages) · KNOB 1 Level · 2 Meter · 3 Kit · 4 Beat · SELECT: Beat (Map X, Map Y, Density, Chaos), Kick, Snare, Hats (Tune, Decay, Character, Fill), Kick Mix, Snare Mix, Hats Mix (Chorus, Delay, Reverb, Level; PRESETS Drive, ALGORITHM Filter) · the keys play · a tap there: the beat on / off |
+| SEQ | SEQ | the loop editor; in it: the PLAY menu; in the PLAY menu: leave. With GLO held: the beat on / off | its hold menu (the beat; from the loop editor too): ALGORITHM Preset (Metronome / Drums / Finger Drum; the first page only) · PRESETS the beat on / off (not on the Mix pages) · KNOB 1 Level · 2 Meter · 3 Kit · 4 Beat (Finger Drum: Keys: Drums, no beat toggle) · SELECT: Beat (Map X, Map Y, Density, Chaos), Kick, Snare, Hats (Tune, Decay, Character, Fill), Kick Mix, Snare Mix, Hats Mix (Chorus, Delay, Reverb, Level; PRESETS Drive, ALGORITHM Filter) · Finger Drum: chord-block keys play drum hits; root keys play normally · a tap there: the beat on / off |
 | PLAY | LOOP | play / stop the loop; ends a take | PLAY menu: PRESETS slot · ALGORITHM record mode · SELECT page · page 1: KNOB 1 Length · 2 Rate · 3 Quantize · 4 Count-in · page 2: KNOB 1 Level · 2 Beat · GLO: its keys play / loops · SEQ: leave · EDIT: the loop editor (PRESETS step, heard while the loop is stopped, with GLO 8 steps · SELECT page · ALGORITHM the step's voicing · the keys replace it · REC clears it · OCT the octave · page 1: KNOB 1 Note len · 2 Steps, with GLO to 8 16 32 48 64 · 3 Chance · 4 Velocity · page 2: KNOB 1 Ratchet · 2 Condition · 3 Voicing · SEQ, EDIT or LOOP held: the PLAY menu · HOME: the view) |
 | REC | REC | record by the record mode; ends a take; cancels when armed. With GLO held: the next record mode | undo the last layer |
 | OCT- | octave down | roots down an octave (to -2). In layers, menus, dialogs: back / cancel (closes). In step entry: back a step | in the editor, + a knob: clear that parameter's modulation |

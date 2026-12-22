@@ -248,6 +248,16 @@ static void mix_block(int32_t *out, uint32_t n)   /* the audio ISR's block: the 
     } else if (!crl.drum_run) {
         crd_now = 0;             /* (stopped: no step on the screens) */
     }
+    {
+        uint16_t live = crd_live_drain();
+        uint32_t sn;
+        for (sn = 0; sn < DSS_N; sn++) {
+            if ((live >> sn) & 1u)
+                cr_loop_drum_hit(&crl, sn, 0);
+            if ((live >> (sn + 8u)) & 1u)
+                cr_loop_drum_hit(&crl, sn, 1);
+        }
+    }
 #endif
 #if FELUCCA_UAC
     ua_stage_on = ua.cap_alt && !USB_CDC_ON;     /* the computer records: fx.c stages the block's capture frames */

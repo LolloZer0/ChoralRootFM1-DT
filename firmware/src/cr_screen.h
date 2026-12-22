@@ -372,7 +372,7 @@ typedef struct {
 
     /* panel: drum (CR_K_DRUM, the SEQ layer; cr_ui.c cu_drum_screen). The band is a knobrow's picker (items / sel / col:
      * the pages' names), the row its knob cells. The middle by dr_page: */
-    uint8_t dr_page;                /* 0 the preset: two tiles, Metronome and Drums, dr_preset's lit; 1 Beat: Grids' 5 x 5
+    uint8_t dr_page;                /* 0 the preset: the Metronome, Drums and Finger Drum tiles, dr_preset's lit; 1 Beat: Grids' 5 x 5
                                      * map (the dot at dr_x / dr_y, the four tiles round it tinted by their weight) and
                                      * the bar's lanes (dr_lane / dr_acc, dr_steps rows, dr_step framed); 2..4 Kick, Snare,
                                      * Hats: the drum's icon in a roundel (dr_pulse: its thump) and its sound as a shape
@@ -383,7 +383,7 @@ typedef struct {
                                      * dr_fxoff), each as full as its send, its middle swelling with it; the Drive
                                      * as red spikes round the roundel, the Filter a white box on the wire (dr_flt,
                                      * dr_drv), each with its value under it */
-    uint8_t dr_preset;              /* 0 Metronome, 1 Drums */
+    uint8_t dr_preset;              /* 0 Metronome, 1 Drums, 2 Finger Drum */
     uint8_t dr_x, dr_y;             /* Beat: the place on the map, 0..255 (Grids' X / Y) */
     uint8_t dr_step, dr_steps;      /* the step playing + 1 (0: none); the steps a bar (32; 24 in 3/4 and 6/8) */
     uint8_t dr_tune, dr_decay, dr_chr, dr_pulse;   /* a drum page: Tune 0..24, Decay, Character 0..127; the thump

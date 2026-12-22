@@ -400,7 +400,7 @@ typedef struct {
 #define CSS_DRUM_VERSION 3u
 typedef struct {
     uint8_t ver;                        /* CSS_DRUM_VERSION; 0: none stored */
-    uint8_t preset, kit, level;         /* 0 Metronome / 1 Drums; the kit 0..5; the drums' level 0..100 */
+    uint8_t preset, kit, level;         /* 0 Metronome / 1 Drums / 2 Finger Drum; the kit 0..5; the drums' level 0..100 */
     uint8_t x, y, density, chaos;       /* the Beat page: Map X, Map Y, Density, Chaos 0..127 */
     uint8_t dr[3][4];                   /* kick, snare, hats: Tune 0..24 (12: as voiced), Decay, Character, Fill 0..127 */
     uint8_t send[3];                    /* .. their Delay sends 0..127 (the Kick Mix, Snare Mix, Hats Mix pages; version

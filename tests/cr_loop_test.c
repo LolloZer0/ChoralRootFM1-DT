@@ -17,6 +17,10 @@ typedef struct { char k; uint8_t s, note, vel; uint32_t ms, lt; } ev_t;   /* (lt
 static ev_t LOG[20000];
 static int nlog;
 static int clicks[3];
+static uint32_t drum_played;
+static uint32_t drum_last_sn;
+static uint32_t drum_last_vel;
+static int drum_last_acc;
 
 static void cb_on(void *ud, cr_stream_t s, uint8_t n, uint8_t v)
 {
@@ -33,6 +37,13 @@ static void cb_off(void *ud, cr_stream_t s, uint8_t n)
     if (nlog < 20000) { LOG[nlog].k = '-'; LOG[nlog].s = (uint8_t)s; LOG[nlog].note = n; LOG[nlog].vel = 0; LOG[nlog].ms = NOW; LOG[nlog].lt = L.t; nlog++; }
 }
 static void cb_all(void *ud, cr_stream_t s) { (void)ud; memset(SND[s], 0, sizeof SND[s]); }
+static void cb_drum(uint32_t sn, int acc, uint32_t vel)
+{
+    drum_played++;
+    drum_last_sn = sn;
+    drum_last_acc = acc;
+    drum_last_vel = vel;
+}
 static void cb_gesture(void *ud, uint32_t gid, int16_t root, uint8_t q, uint8_t ext, uint8_t vel, int on)
 {
     (void)ud;
@@ -64,9 +75,12 @@ static void reset(void)
 {
     memset(SND, 0, sizeof SND);
     dup_on = stray_off = nlog = 0;
+    drum_played = drum_last_sn = drum_last_vel = 0;
+    drum_last_acc = 0;
     NOW = 1000;
     cr_init(&C, &OUT);
     cr_loop_init(&L);
+    cr_loop_drum_sink(&L, cb_drum);
     L.mode = CRL_MODE_OVERDUB;                       /* (the scenarios before the record modes: REC over a loop dubs) */
     cr_tick(&C, NOW);
     cr_loop_tick(&L, &C, NOW);
@@ -264,6 +278,53 @@ static void s_slots(void)
     ok(L.state == CRL_EMPTY, "set(0): empty");
     step(1500);
     ok(sounding() == 0 && dup_on == 0 && stray_off == 0, "slots: no stuck, double or stray note");
+}
+
+static void s_drums(void)
+{
+    static crl_data_t back;
+    static uint8_t buf[CRL_REC_MAX];
+    uint32_t n, played;
+    reset();
+    L.quant = 4;
+    ok(cr_loop_rec(&L, &C) == CRL_DID_ARM, "drums: empty slot arms for a drum-only take");
+    cr_loop_drum_hit(&L, 0, 0);
+    step(100);
+    cr_loop_drum_hit(&L, 4, 1);
+    step(300);
+    ok(L.cap == CRL_CAP_REC && L.d.nev == 2 && CRL_EV_DRUM(&L.d.ev[0]) &&
+       L.d.ev[0].root == CRL_DRUM_ROOT && L.d.ev[0].vel == 70u &&
+       L.d.ev[1].root == CRL_DRUM_ROOT + 4u && L.d.ev[1].vel == 100u,
+       "drums: live hits are semantic Layer 1 events with accent and timing");
+    ok(cr_loop_rec(&L, &C) == CRL_DID_COMMIT && L.d.nlayers == 1 && L.state == CRL_PLAYING,
+       "drums: committing a drum-only take keeps the slot non-empty");
+    ok(L.d.ev[0].t == 0u && L.d.ev[1].t == 24u && L.d.ev[1].dur == 1u,
+       "drums: quantize aligns hit time to the loop grid and keeps it one-shot");
+    n = cr_loop_pack(&L.d, buf, sizeof buf);
+    ok(n == CRL_REC_HDR + 2u + 7u * 2u && cr_loop_unpack(buf, n, &back) &&
+       back.nev == 2 && back.nlayers == 1 && CRL_EV_DRUM(&back.ev[0]) &&
+       back.ev[0].root == L.d.ev[0].root && back.ev[1].vel == 100u,
+       "drums: drum-only slot packs and unpacks with layer counts intact");
+    ok(drum_played >= 1u && drum_last_sn == 0u && !drum_last_acc,
+       "drums: playback dispatches the first hit to the drum sink");
+    L.level = 50;
+    step(140);
+    ok(drum_played >= 2u && drum_last_sn == 4u && drum_last_acc && drum_last_vel == 50u,
+       "drums: playback dispatches sound, accent, and loop level in loop-time order");
+    L.level = 100;
+
+    ok(cr_loop_rec(&L, &C) == CRL_DID_OD_ARM, "drums: REC arms a chord overdub on the drum loop");
+    chord(60, CR_MOD_MAJ, 100);
+    ok(cr_loop_rec(&L, &C) == CRL_DID_OD_END && L.d.nlayers == 2 && L.d.nev == 3 &&
+       L.d.ev[0].layer == 0 && L.d.ev[1].layer == 0 && L.d.ev[2].layer == 1 &&
+       CRL_EV_DRUM(&L.d.ev[0]) && !CRL_EV_DRUM(&L.d.ev[2]),
+       "drums: chord overdub is stored as Layer 2 without replacing Layer 1 hits");
+    ok(cr_loop_undo(&L, &C) == CRL_DID_UNDO && L.d.nlayers == 1 && L.d.nev == 2 &&
+       CRL_EV_DRUM(&L.d.ev[0]) && CRL_EV_DRUM(&L.d.ev[1]),
+       "drums: undo removes the chord layer and preserves Layer 1 drums");
+    played = drum_played;
+    step(500);
+    ok(drum_played > played, "drums: the retained drum layer continues playing after undo");
 }
 
 /* a queued switch is taken at the cycle's end (loads + 1) or cancelled by an edit of the loop still playing, a
@@ -2634,6 +2695,7 @@ int main(void)
     s_free();
     s_sync();
     s_slots();
+    s_drums();
     s_switch();
     s_limits();
     s_sixth();

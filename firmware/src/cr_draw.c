@@ -2640,15 +2640,15 @@ static void cr_dr_roundel(int32_t cx, int32_t cy, int32_t r, int32_t w, int32_t 
 }
 static void cr_dr_tiles(const cr_screen_t *s)
 {
-    static const char *const NM[2] = {"Metronome", "Drums"};
+    static const char *const NM[3] = {"Metronome", "Drums", "Finger Drum"};
     int32_t k, y = CR_DR_TOP + 10;
-    for (k = 0; k < 2; k++) {
-        int lit = s->dr_preset == (uint8_t)k, x = k ? 128 : 28;
+    for (k = 0; k < 3; k++) {
+        int lit = s->dr_preset == (uint8_t)k, x = 6 + k * 78;
         uint16_t c = lit ? (k ? CR_MAG : CR_WHITE) : T_DIM, fc = lit ? c : T_LINE;
-        cr_box(x, y, 84, 82, fc, 6, lit ? 3 : 1);
-        if (!k) cr_dr_bars(x + 21, y + 16, 8, 30, 6, 4, 1, lit ? CR_WHITE : T_DIM, lit ? T_MID : T_LINE);
-        else cr_dr_roundel((x + 42) * 16, (y + 31) * 16, 15 * 16, 3 * 16, 7 * 16, c, c);
-        cr_text(P8(x + 42), P8(y + 72), NM[k], 13, 1, CR_C, 4096, lit ? c : T_DIM, T_BG, 0);
+        cr_box(x, y, 72, 82, fc, 6, lit ? 3 : 1);
+        if (!k) cr_dr_bars(x + 14, y + 16, 8, 30, 5, 4, 1, lit ? CR_WHITE : T_DIM, lit ? T_MID : T_LINE);
+        else cr_dr_roundel((x + 36) * 16, (y + 31) * 16, 14 * 16, 3 * 16, 6 * 16, c, c);
+        cr_text(P8(x + 36), P8(y + 72), NM[k], 11, 1, CR_C, 4096, lit ? c : T_DIM, T_BG, 0);
     }
 }
 static void cr_dr_beat(const cr_screen_t *s)

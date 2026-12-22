@@ -4,10 +4,9 @@
  * Portable C99, integer only, no allocation, no libc (stdint.h + cr_engine.h). One cr_loop_t the caller allocates;
  * it runs where the engine runs (the audio ISR): cr_loop_tick after cr_tick, the gesture hook from cr_out_t.
  *
- * What it records: chord gestures as the engine resolved them (absolute root, quality, extension mask, velocity)
+ * What it records: chord gestures as the engine resolved them, and one-shot drum hits (the loop's semantic events),
  * with their on time and duration in ticks of a beat clock (CRL_PPQN per quarter note at the engine's BPM), in
- * layers. What it plays: those chords back through cr_loop_event (loop voices), so voicing, performance and bass
- * apply live, and BPM changes the loop's speed, never its pitch. */
+ * layers. What it plays: chords through cr_loop_event and drums through the audio-thread drum sink. */
 #ifndef CR_LOOP_H
 #define CR_LOOP_H
 
@@ -50,22 +49,26 @@ enum { CRL_C_ALWAYS, CRL_C_1_2, CRL_C_2_2, CRL_C_1_3, CRL_C_2_3, CRL_C_3_3, CRL_
 
 enum { CRL_EMPTY, CRL_STOPPED, CRL_PLAYING };                  /* the loop */
 enum { CRL_CAP_NONE,                                            /* capture */
-       CRL_CAP_ARMED,       /* Free, a new loop: the first chord starts it (REC lit) */
+       CRL_CAP_ARMED,       /* Free, a new loop: the first chord or drum hit starts it (REC lit) */
        CRL_CAP_COUNTIN,     /* synced: the one-bar count-in (REC blinks, the click counts) */
        CRL_CAP_REC,         /* recording the first layer (REC blinks) */
-       CRL_CAP_OD_ARMED,    /* playing, overdub armed: the next chord opens a layer (REC lit) */
+       CRL_CAP_OD_ARMED,    /* playing, overdub armed: the next chord or drum hit opens a layer (REC lit) */
        CRL_CAP_OD,          /* overdubbing a layer (REC blinks); Replace: the same with lp->rep */
        CRL_CAP_STEP };      /* step entry (docs/LOOPER-MODES.md): the loop stopped, chords written at a cursor (REC lit) */
 enum { CRL_MODE_OVERWRITE, CRL_MODE_ADVANCE, CRL_MODE_OVERDUB, CRL_MODE_REPLACE, CRL_MODE_STEP, CRL_NMODE };
 #define CRL_HID 0x80u            /* crl_ev_t.layer: hidden by a Replace layer (| that layer's index); RAM only */
 #define CRL_LAYER(e) ((e)->layer & CRL_HID ? 0xFFu : (e)->layer)   /* a live event's layer (0xFF: hidden) */
+#define CRL_DRUM_ROOT 240u       /* roots 240..244 are semantic drum sounds (progression roots end at 239) */
+#define CRL_DRUM_N 5u
+#define CRL_EV_DRUM(e) ((e)->root >= CRL_DRUM_ROOT && (e)->root < CRL_DRUM_ROOT + CRL_DRUM_N)
+#define CRL_DRUM_SOUND(e) ((uint32_t)(e)->root - CRL_DRUM_ROOT)
 enum { CRL_SIG_44, CRL_SIG_34, CRL_SIG_68, CRL_NSIG };
 
-typedef struct { uint16_t t, dur; uint8_t root, vel, qx, layer; } crl_ev_t;   /* qx = quality << 4 | ext; layer: its
-                                                                                 * layer, or CRL_HID | the Replace layer
-                                                                                 * that hid it (undoing that layer brings
-                                                                                 * it back; the flash record has only
-                                                                                 * the live events) */
+typedef struct { uint16_t t, dur; uint8_t root, vel, qx, layer; } crl_ev_t;   /* qx = quality << 4 | ext; drum roots
+                                                                                 * CRL_DRUM_ROOT..+4 identify sounds,
+                                                                                 * vel is their hit velocity; layer:
+                                                                                 * its layer, or CRL_HID | the Replace
+                                                                                 * layer that hid it (RAM only) */
 /* The part of a single note (quality 0: it has no extensions, so its ext nibble is free): CRL_X_BASS = played on the
  * bass side with Single = Split Bass: it plays on the bass part (cr_loop_event's CR_GX_BASS), whatever Single says at
  * playback. Decided when it is recorded, kept in qx in RAM and in the record: nothing a layer does (Replace's hide and
@@ -130,6 +133,7 @@ typedef struct {
      * are on + 1 (0: none; the home page's beat chip) */
     uint8_t drum_run, dstep, bpos;
     uint32_t dr0;                              /* the drums' own grid's start (nothing playing: their free run) */
+    void (*drum_hit)(uint32_t sn, int acc, uint32_t vel); /* semantic playback; audio-thread callback */
     struct { uint32_t gid, t0; int16_t root; uint8_t used, q, ext, vel, rep; } open[CRL_OPEN];   /* held gestures
                                                 * (rep: opened while replacing; used 2: its key is up and it sounds on,
                                                 * latched, and the editor has written it: CR_G_KEYUP) */
@@ -183,6 +187,8 @@ typedef struct {
 void cr_loop_init(cr_loop_t *lp);
 void cr_loop_seed(cr_loop_t *lp, uint32_t seed);   /* the steps' chance rolls: the same seed and the same
                                                 * timing give the same passes (the host tests) */
+void cr_loop_drum_sink(cr_loop_t *lp, void (*hit)(uint32_t sn, int acc, uint32_t vel));
+void cr_loop_drum_hit(cr_loop_t *lp, uint32_t sn, int acc); /* one-shot capture from the audio block; sound 0..4 */
 void cr_loop_tick(cr_loop_t *lp, cr_t *c, uint32_t now_ms);
 void cr_loop_ext_pulse(cr_loop_t *lp);         /* a 0xF8 in (Clock In): the tempo ticks lock to the pulses */
 void cr_loop_ext_off(cr_loop_t *lp);           /* no pulses (Clock In off, a Stop, a long gap: the next pulse re-anchors) */

@@ -6,15 +6,16 @@
 
 ## What is recorded
 
-A **semantic event** per chord gesture, written when the gesture ends (or when the capture ends with it held):
+A **semantic event** per chord gesture, written when the gesture ends (or when the capture ends with it held), or per
+Finger Drum hit:
 
 | field | bits | meaning |
 | --- | --- | --- |
 | `t` | u16 | on time, ticks from the loop start |
 | `dur` | u16 | length in ticks (>= 1) |
-| `root` | u8 | absolute resolved root (transpose and Key Mode applied: the recorded harmony) |
-| `vel` | u8 | 1..127 |
-| `qx` | u8 | quality (CR_Q_*) << 4 \| extension mask (CR_EXT_*) — the *final* chord (Advanced / Free). A single note (quality 0) has no extensions: its low nibble is its **part**, `CRL_X_BASS` (1) = a bass-side note (below). Quality 13 .. 15: a **progression's chord**, a reference (below) |
+| `root` | u8 | absolute resolved root (transpose and Key Mode applied: the recorded harmony); 240..244 identify drum sounds 0..4 |
+| `vel` | u8 | 1..127; drum events store normal (70) or accented (100) velocity |
+| `qx` | u8 | quality (CR_Q_*) << 4 \| extension mask (CR_EXT_*) — the *final* chord (Advanced / Free). A single note (quality 0) has no extensions: its low nibble is its **part**, `CRL_X_BASS` (1) = a bass-side note (below). Quality 13 .. 15: a **progression's chord**, a reference (below). Drum events use 0 |
 | `layer` | u8 | RAM only (in flash layers are counts): the layer, or `CRL_HID` \| the Replace layer that hid it |
 
 Capture comes from the engine's `cr_out_t.gesture` hook (keyed voices and pads; a same-root retrigger ends one
@@ -23,6 +24,13 @@ of `CR_MAX_LOOPV` (8) loop voices, bypassing the chord-key state machine; voicin
 and so does Options > 6th with 7th (0.20): an event is a root, a type and extension bits, so a recorded `C7 6` has its
 6th in place or an octave up by the setting at the moment the step is struck (docs/CHORD-NAMES.md "The 6th above a
 seventh").
+
+Finger Drum hits are one-shot semantic events: `root` 240..244 is a drum sound, `vel` is 70 (normal) or 100
+(accented), `qx` is 0, and `dur` is 1. They use the same event/layer capacity and 7-byte record as chords. A drum
+hit can start a free take or open an overdub layer; quantize moves its hit time without changing its one-shot length.
+Playback dispatches the sound and accent to the active drum kit and drum level controls, scaled by the loop's Level,
+so changing kits after recording changes the kit used by the semantic hits. Layer undo, pack/unpack, backup and
+device-manager slot validation count drum-only loops as ordinary non-empty slots.
 
 **Progressions' chords (KEY page 2 Keyboard: Prog, GitHub issue 64; docs/PROGRESSIONS.md).** A chord played from a
 progression is recorded as a REFERENCE, not as notes (the owner's choice): the progression p (0..15), its key i
@@ -44,10 +52,10 @@ that use it, a key emptied since is silent there (no voice, the rest of the loop
 transpose moves t within -7 .. +7 (beyond: refused, as a root leaving 0..127 is); its name line and "now playing"
 name the chord by the progression's notes now (cr_ui.c `cu_ev_name`; an empty key: "-"); KNOB 4 Transpose shows t.
 
-**A firmware before the progressions** (any up to 0.41) refuses the whole record of a loop holding one: its
-`cr_loop_unpack` checks every event's quality against `CR_Q_COUNT` (13) and the root against 127. The slot then reads
-as **empty** there: silent, no crash, nothing half loaded (`tests/cr_progplay_test.c`). If that firmware records
-into the slot, the loop is gone for good; left alone, the record stays for a firmware that knows it.
+Firmware without Finger Drum event support refuses a loop containing one: the drum roots (240..244) are outside the
+ordinary-note range (0..127) and progression range (0..239). As with progressions on older builds, the slot then reads
+as **empty** there: silent, no crash, nothing half loaded (`tests/cr_progplay_test.c`). If that firmware records into
+the slot, the loop is gone for good; left alone, the record stays for a firmware that knows it.
 
 **Bass-side notes (Single = Split Bass; since 0.18).** A key played on the bass side is recorded as a bass-side note
 and plays back on the bass part: the BASS stream alone (the bass sound, the bass channel on MIDI out), never the
@@ -92,15 +100,15 @@ chord part. Until 0.17 it was recorded as an ordinary single note and came back 
   (no drift). A BPM change changes the loop's speed, never its pitch. Bar = 384 (4/4) or 288 (3/4, 6/8) ticks.
 - Two clocks since 0.18 (the Rate, below): `crl.rt`, the tempo's ticks (the count-in, the click), and `crl.t`, the
   LOOP's ticks, which every time of the loop's content is in. At Rate x1 they tick together.
-- **Free**: REC arms; the first chord starts the take; REC or LOOP ends it (length = elapsed, 24..65535 ticks).
+- **Free**: REC arms; the first chord or Finger Drum hit starts the take; REC or LOOP ends it (length = elapsed, 24..65535 ticks).
 - **1/2/4/8/16 bars** (KNOB 1 in the PLAY menu; SELECT until 0.17): REC starts a one-bar count-in (clicked; KNOB 4 turns it off), then
   records the sync length and commits by itself. REC/LOOP earlier: the length rounds up to whole bars.
 - The take is the first cycle: playback continues seamlessly from the commit.
 - What REC does over a loop is the **record mode** (below, "Record modes"); **Overdub**: REC while playing (or
-  stopped with a loop: it starts) arms; the next chord opens a layer whose times are cycle-relative; REC ends it,
+  stopped with a loop: it starts) arms; the next chord or Finger Drum hit opens a layer whose times are cycle-relative; REC ends it,
   LOOP ends it and stops. Empty layers are discarded.
-- **Quantize** (KNOB 3: none, 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32) moves note-ons to the nearest grid point at commit;
-  note-offs stay (>= 1 tick); a note-on rounded past the end goes to 0.
+- **Quantize** (KNOB 3: none, 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32) moves note-ons and drum hits to the nearest grid
+  point at commit; note-offs stay (>= 1 tick); a note-on rounded past the end goes to 0.
 - **Undo** (REC held; F#4 in the PLAY menu with Keys = Loops): the layer in progress, else the last layer (the first
   stays: CLEAR); a Replace layer's undo brings back what it erased.
 - **Clear**: D#4 held 1 s in the PLAY menu with its keys on loops (GLO). **Panic**: stops, keeps the
@@ -134,7 +142,7 @@ on, the drums play; they follow a loop while one plays, and are never part of it
   (the anchor jumps to `rcyc0`). LOOP stopping does not stop them: `dr0` keeps the last anchor, so they run on in the
   same step; only the beat off (GLO + SEQ, PRESETS or SEQ in the layer, the PLAY menu's Beat) stops them. A cycle that
   is not whole bars (Free) restarts them at its start, as the click's grid. A take armed and waiting for its first
-  chord (Free): they run free; the take's start re-anchors them (its first chord is step 0).
+  chord or drum hit (Free): they run free; the take's start re-anchors them (its first event is step 0).
 - **3/4 and 6/8.** The bar is 288 ticks: steps 0 .. 23, the first 24 of Grids' 32 (12 of each 16 sixteenths; the plan's
   open question 1, option a). The click's grid is unchanged.
 - **The Rate** does not change them: they follow the tempo's ticks (`crl.rt`), as the click.
@@ -233,7 +241,7 @@ where it is; the top line's `Rec · <mode>` follows the setting). `tools/emu/scr
 
 | mode | REC on an empty slot | REC over a loop (stopped or playing) |
 | --- | --- | --- |
-| **Overwrite** (default) | a fresh take (Free: armed; synced: the count-in) | stops it and arms the same way; the loop is cleared when the take **starts** (the first chord, the count-in's end: `crl.ow`, `crl_take_start`), so REC / LOOP before that cancels and the loop is intact |
+| **Overwrite** (default) | a fresh take (Free: armed; synced: the count-in) | stops it and arms the same way; the loop is cleared when the take **starts** (the first chord or drum hit, the count-in's end: `crl.ow`, `crl_take_start`), so REC / LOOP before that cancels and the loop is intact |
 | **Advance** | as Overwrite, where it is | the UI first stops the loop and switches to the next slot (`CRL_NEXT_SLOT`: 10 wraps to 1; `cu_loop_load`, the slot left saved by the slot rule, stopped so written at once), the strip's hop arrow ~800 ms and "slot 3 saved · next: slot 4"; then Overwrite there (that slot's loop goes when the take starts) |
 | **Overdub** | a fresh take | arms an overdub (above) |
 | **Replace** | a fresh take | arms as Overdub (`crl.rep`); while a gesture of the layer is held the older layers' events whose on-time is reached are hidden instead of played (`crl_fire`), and an older event sounding when a gesture starts is cut there (`crl_cut`: it is hidden and a copy ending there goes into the new layer; its voice ends). Hidden events keep their place (`layer` = `CRL_HID` \| the hiding layer) inside the 512-event cap; undo of that layer (`crl_restore`, by `crl.lev0`, each layer's first event) brings them back whole; the flash record stores only live events |
@@ -299,7 +307,7 @@ stops; in step entry OCT+ is a rest and OCT- a step back). Mock-ups: `design/cho
 The bottom line (`foot`, as the KEY layer's label and footer): `1/2 · keys: play · GLO: loops` (the page, what the
 keys do, what GLO makes them); in step entry and in the editor their own.
 
-The middle: **idle / armed** the length big ("4 bars", "Free"; armed Free: "the first chord starts the take", after
+The middle: **idle / armed** the length big ("4 bars", "Free"; armed Free: "the first chord or drum hit starts the take", after
 Advance its message); **recording or playing** the timeline (`lm_*`: the bars with their beat ticks, more than 8: the
 half the playhead is in; recording Free the bars as they pass, the current one at the right, at most 4, the elapsed
 time under it; a lane of marks per layer, at most 4 (older layers fold into lane 0), the take's lane bright, marks of

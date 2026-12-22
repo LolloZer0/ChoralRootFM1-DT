@@ -131,6 +131,36 @@ int main(int argc, char **argv)
     char s[200];
     uint32_t v, c, kit;
     static const uint8_t CH[3] = {0, 64, 127};
+    {
+        uint8_t hitn[CRD_N];
+        crd_kit_load(0);
+        knobs(0);
+        crd_kit.vary = 0;
+        quiet();
+        hitn[CRD_KICK] = crd_hitn[CRD_KICK];
+        hitn[CRD_SNARE] = crd_hitn[CRD_SNARE];
+        hitn[CRD_HAT] = crd_hitn[CRD_HAT];
+        crd_live_hit(DSS_KICK, 0);
+        crd_live_hit(DSS_SNARE, 1);
+        crd_live_hit(DSS_CLAP, 1);
+        crd_live_hit(DSS_HATC, 0);
+        crd_live_hit(DSS_HATO, 1);
+        check(crd_live_q == ((1u << DSS_KICK) | (1u << (DSS_SNARE + 8u)) | (1u << (DSS_CLAP + 8u)) |
+                             (1u << DSS_HATC) | (1u << (DSS_HATO + 8u))),
+              "live hits queue by sound and accent");
+        crd_live_drain();
+        check(!crd_live_q && crd_hitn[CRD_KICK] == (uint8_t)(hitn[CRD_KICK] + 1u) &&
+              crd_hitn[CRD_SNARE] == (uint8_t)(hitn[CRD_SNARE] + 2u) &&
+              crd_hitn[CRD_HAT] == (uint8_t)(hitn[CRD_HAT] + 2u) && !crd_acc[CRD_KICK] &&
+              crd_acc[CRD_SNARE] && crd_acc[CRD_HAT] && crd_v[DSS_KICK].live && crd_v[DSS_SNARE].live &&
+              crd_v[DSS_CLAP].live && crd_v[DSS_HATC].live && crd_v[DSS_HATO].live,
+              "live hits strike voices and update hit visuals");
+        quiet();
+        crd_knob[CRD_SNARE].chr = 127;
+        crd_live_hit(DSS_SNARE, 1);
+        crd_live_drain();
+        check(crd_v[DSS_SNARE].live && !crd_v[DSS_CLAP].live, "live snare bypasses the snare/clap crossfade");
+    }
     for (kit = 0; kit < CRD_NKIT; kit++) {
         crd_kit_load(kit);
         for (v = 0; v < DSS_N; v++)

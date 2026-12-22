@@ -679,6 +679,7 @@ void emu_fw_dump(void)
                (unsigned)crl.rate, (unsigned)crl.rate_want, (unsigned)crl.dirty, (unsigned)cu.lpage + 1u, (unsigned)crl.ed,
                (unsigned)crl.ed_t0, (unsigned)(crl.ed ? cr_loop_ed_nlen(&crl) : 0u), (unsigned)crl.ed_g, (unsigned)crl.ed_len,
                (unsigned)cu.gsave_pend, (unsigned)crl.step_end, (unsigned)crl.step_len, (unsigned)crl.step_no);
+#if CR_DRUMS
         /* the beat (the SEQ layer, cr_drum.c): the preset, the beat on, the drums on in the looper and running, the
          * kit, the layer's page, the step playing + 1, the hits so far (kick snare hats), the Beat page's knobs, the
          * level, each drum's Chorus/Delay/Reverb sends and Level (kick snare hats, 3y303), Filter and Drive (3y304), the chip's beat */
@@ -698,6 +699,9 @@ void emu_fw_dump(void)
                (unsigned)cs.dr[1][0], (unsigned)cs.dr[1][1], (unsigned)cs.dr[1][2], (unsigned)cs.dr[1][3],
                (unsigned)cs.dr[2][0], (unsigned)cs.dr[2][1], (unsigned)cs.dr[2][2], (unsigned)cs.dr[2][3],
                (unsigned)crl.bpos);
+#else
+        printf("  drums: disabled\n");
+#endif
         /* 0.18: the loop editor's page and its cursor step's properties (-1: none), its notes' part of a step
          * (quarters; 0: whole steps); the pass of the loop (mod 12); the steps that have a property; the loop voices
          * in use (sounding or a ratchet between two hits) */

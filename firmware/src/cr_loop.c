@@ -6,8 +6,8 @@
  * Time: lp->t counts ticks (CRL_PPQN per quarter) of the engine's tempo, derived from the ms clock with the
  * remainder kept (no drift). Recording stores, per gesture, its on tick relative to the loop start and its length
  * in ticks; playback compares positions in the cycle, so a BPM change moves the loop's speed at once.
- * Capture: the engine's gesture hook (cr_out_t.gesture) says when a chord gesture begins and ends, with its final
- * resolved chord at the end; an event is written when the gesture ends (or when the capture ends with it held). */
+ * Capture: the engine's gesture hook says when a chord gesture begins and ends; Finger Drum hits are captured as
+ * one-shot events by the audio block. Playback compares their positions in the cycle. */
 #ifndef CR_LOOP_H
 #include "cr_loop.h"
 #endif
@@ -50,6 +50,7 @@ void cr_loop_init(cr_loop_t *lp)
 }
 
 void cr_loop_seed(cr_loop_t *lp, uint32_t seed) { lp->rnd = seed ? seed : 0x2545F491u; }
+void cr_loop_drum_sink(cr_loop_t *lp, void (*hit)(uint32_t sn, int acc, uint32_t vel)) { lp->drum_hit = hit; }
 
 static uint32_t crl_xs(uint32_t x)                  /* xorshift32 (cr_engine.c crx_rand's) */
 {
@@ -140,6 +141,16 @@ static void crl_play_ev(cr_loop_t *lp, cr_t *c, const crl_ev_t *e, uint32_t idx,
     }
     if (!pre && (a >> 2) && !crl_cond(lp, a >> 2)) return;
     if (!pre && (b >> 5) && !crl_chance(lp, b >> 5, s)) return;
+    if (CRL_EV_DRUM(e)) {
+        if (lp->drum_hit) {
+            lp->drum_hit(CRL_DRUM_SOUND(e), e->vel >= 100u, vel);
+            if (!pre) {
+                lp->played++;
+                lp->hit_on = 0;
+            }
+        }
+        return;
+    }
     b &= 31u;
     for (lv = 0; lv < CR_MAX_LOOPV; lv++)
         if (!lp->pv[lv].used) { best = lv; break; }
@@ -409,6 +420,50 @@ static void crl_write(cr_loop_t *lp, uint32_t t0, int16_t root, uint8_t q, uint8
     if (lp->d.nev >= CRL_MAX_EV) lp->full = 1;
 }
 
+static void crl_take_start(cr_loop_t *lp);
+static void crl_cut(cr_loop_t *lp);
+
+static void crl_write_drum(cr_loop_t *lp, uint32_t sn, int acc)
+{
+    crl_ev_t *e;
+    uint32_t rel;
+    if (sn >= CRL_DRUM_N) return;
+    if (lp->cap == CRL_CAP_ARMED) {
+        crl_take_start(lp);
+        lp->cap = CRL_CAP_REC;
+        lp->rec0 = lp->t;
+        lp->rrec0 = lp->rt;
+        lp->rec_len = 0;
+        lp->layer_ev0 = 0;
+    } else if (lp->cap == CRL_CAP_OD_ARMED) {
+        lp->cap = CRL_CAP_OD;
+        lp->od0 = lp->t;
+        lp->layer_ev0 = lp->d.nev;
+    }
+    if (lp->cap == CRL_CAP_REC) {
+        if ((int32_t)(lp->t - lp->rec0) < 0) return;
+        rel = lp->t - lp->rec0;
+        if ((lp->rec_len && rel >= lp->rec_len) || rel >= CRL_MAX_LEN) return;
+    } else if (lp->cap == CRL_CAP_OD && lp->d.len) {
+        rel = (lp->t - lp->cyc0) % lp->d.len;
+        if (lp->rep && lp->state == CRL_PLAYING) crl_cut(lp);
+    } else {
+        return;
+    }
+    if (lp->d.nev >= CRL_MAX_EV) { lp->full = 1; return; }
+    e = &lp->d.ev[lp->d.nev++];
+    e->t = (uint16_t)rel;
+    e->dur = 1u;
+    e->root = (uint8_t)(CRL_DRUM_ROOT + sn);
+    e->vel = (uint8_t)(acc ? 100u : 70u);
+    e->qx = 0;
+    e->layer = lp->d.nlayers;
+    lp->gen++;
+    if (lp->d.nev >= CRL_MAX_EV) lp->full = 1;
+}
+
+void cr_loop_drum_hit(cr_loop_t *lp, uint32_t sn, int acc) { crl_write_drum(lp, sn, acc); }
+
 /* a fresh take starts: Overwrite's loop goes now (not on arming: REC again before this keeps it) */
 static void crl_take_start(cr_loop_t *lp)
 {
@@ -551,6 +606,7 @@ static void crl_quantize(cr_loop_t *lp, uint32_t i0)   /* note-ons to the grid; 
         crl_ev_t *e = &lp->d.ev[i];
         uint32_t nt = (e->t + g / 2u) / g * g, off = (uint32_t)e->t + e->dur, dur;
         if (nt >= lp->d.len) { e->t = 0; continue; }   /* past the end: the loop's start, its length kept */
+        if (CRL_EV_DRUM(e)) { e->t = (uint16_t)nt; e->dur = 1u; continue; }
         dur = off > nt ? off - nt : 1u;
         e->t = (uint16_t)nt;
         e->dur = (uint16_t)(dur > CRL_MAX_LEN ? CRL_MAX_LEN : dur);
@@ -1043,7 +1099,8 @@ static uint32_t crl_ed_kill(cr_loop_t *lp, uint32_t t0, uint32_t t1, int side, i
     for (i = 0; i < lp->d.nev; i++) {
         const crl_ev_t *e = &lp->d.ev[i];
         int kill = hid ? (e->layer & CRL_HID) != 0
-                       : !(e->layer & CRL_HID) && e->t >= t0 && e->t < t1 && (side > 1 || (CRL_EV_BASS(e) != 0) == side);
+                       : !(e->layer & CRL_HID) && e->t >= t0 && e->t < t1 &&
+                         (side > 1 || (!CRL_EV_DRUM(e) && (CRL_EV_BASS(e) != 0) == side));
         while (l < lp->d.nlayers && lp->lev0[l] <= i) lp->lev0[l++] = (uint16_t)w;
         for (v = 0; v < CR_MAX_LOOPV; v++)
             if (lp->pv[v].used && lp->pv[v].ev == i) {
@@ -1244,7 +1301,7 @@ uint32_t cr_loop_ed_nlen(const cr_loop_t *lp)
     for (i = 0; i < lp->d.nev; i++) {
         const crl_ev_t *e = &lp->d.ev[i];
         uint32_t n;
-        if ((e->layer & CRL_HID) || e->t < lp->ed_t0 || e->t >= lp->ed_t0 + CRL_STEP) continue;
+        if ((e->layer & CRL_HID) || CRL_EV_DRUM(e) || e->t < lp->ed_t0 || e->t >= lp->ed_t0 + CRL_STEP) continue;
         n = (e->t - lp->ed_t0 + e->dur + CRL_STEP - 1u) / CRL_STEP;
         if (n > top) top = n;
     }
@@ -1258,7 +1315,7 @@ int cr_loop_ed_setnlen(cr_loop_t *lp, uint32_t n)
     crl_ed_flat(lp);
     for (i = 0; i < lp->d.nev; i++) {
         crl_ev_t *e = &lp->d.ev[i];
-        if ((e->layer & CRL_HID) || e->t < lp->ed_t0 || e->t >= lp->ed_t0 + CRL_STEP) continue;
+        if ((e->layer & CRL_HID) || CRL_EV_DRUM(e) || e->t < lp->ed_t0 || e->t >= lp->ed_t0 + CRL_STEP) continue;
         e->dur = (uint16_t)(n * CRL_STEP - (e->t - lp->ed_t0));   /* (to the grid: n steps from the step's start) */
     }
     lp->gen++;
@@ -1271,7 +1328,7 @@ uint32_t cr_loop_ed_nfrac(const cr_loop_t *lp)
     uint32_t i, top = 0;
     for (i = 0; i < lp->d.nev; i++) {
         const crl_ev_t *e = &lp->d.ev[i];
-        if ((e->layer & CRL_HID) || e->t < lp->ed_t0 || e->t >= lp->ed_t0 + CRL_STEP) continue;
+        if ((e->layer & CRL_HID) || CRL_EV_DRUM(e) || e->t < lp->ed_t0 || e->t >= lp->ed_t0 + CRL_STEP) continue;
         if (e->t - lp->ed_t0 + e->dur > CRL_STEP) return 0;       /* (it sounds past the step: whole steps) */
         if (e->dur > top) top = e->dur;
     }
@@ -1285,7 +1342,7 @@ int cr_loop_ed_setnfrac(cr_loop_t *lp, uint32_t f)
     crl_ed_flat(lp);
     for (i = 0; i < lp->d.nev; i++) {
         crl_ev_t *e = &lp->d.ev[i];
-        if ((e->layer & CRL_HID) || e->t < lp->ed_t0 || e->t >= lp->ed_t0 + CRL_STEP) continue;
+        if ((e->layer & CRL_HID) || CRL_EV_DRUM(e) || e->t < lp->ed_t0 || e->t >= lp->ed_t0 + CRL_STEP) continue;
         e->dur = (uint16_t)(f * CRL_FRAC);           /* (from where the note starts: a gate, not a place) */
     }
     lp->gen++;
@@ -1388,7 +1445,7 @@ int cr_loop_ed_transpose(cr_loop_t *lp, int semis)
     for (i = 0; i < lp->d.nev; i++) {                /* every note of the step fits, or none moves */
         const crl_ev_t *e = &lp->d.ev[i];
         int r;
-        if ((e->layer & CRL_HID) || e->t < lp->ed_t0 || e->t >= B) continue;
+        if ((e->layer & CRL_HID) || CRL_EV_DRUM(e) || e->t < lp->ed_t0 || e->t >= B) continue;
         if (CRL_EV_PROG(e->qx)) {                   /* a progression's chord: its transpose, -7 .. +7 */
             r = CRL_PROG_T(e->root, e->qx) + semis;
             if (r < -7 || r > 7) return 0;
@@ -1403,7 +1460,7 @@ int cr_loop_ed_transpose(cr_loop_t *lp, int semis)
                                                       * only, so the step's are the ones counted) */
     for (i = 0; i < lp->d.nev; i++) {
         crl_ev_t *e = &lp->d.ev[i];
-        if ((e->layer & CRL_HID) || e->t < lp->ed_t0 || e->t >= B) continue;
+        if ((e->layer & CRL_HID) || CRL_EV_DRUM(e) || e->t < lp->ed_t0 || e->t >= B) continue;
         if (CRL_EV_PROG(e->qx)) {
             int16_t ref = CRL_PROG_REF(e->root, e->qx);
             crl_ev_chord(e, CR_PROG_REF(CR_PROG_KEY(ref), CR_PROG_TR(ref) + semis), CR_Q_PROG, (uint8_t)(e->qx & 15u));
@@ -1565,8 +1622,9 @@ int cr_loop_unpack(const uint8_t *buf, uint32_t n, crl_data_t *d)
                 e->qx = (uint8_t)(buf[7] & CRL_RF_PART ? e->qx & CRL_X_BASS : 0u);
             e->layer = (uint8_t)l;
             if (e->t >= len || !e->dur || !e->vel || e->vel > 127u ||
-                ((e->qx >> 4) >= CR_Q_COUNT && !CRL_EV_PROG(e->qx)) ||   /* (13 .. 15: a progression's, cr_loop.h) */
-                e->root > (CRL_EV_PROG(e->qx) ? 239u : 127u)) {
+                (CRL_EV_DRUM(e) ? e->qx != 0u :
+                 ((e->qx >> 4) >= CR_Q_COUNT && !CRL_EV_PROG(e->qx)) ||   /* (13 .. 15: a progression's, cr_loop.h) */
+                 e->root > (CRL_EV_PROG(e->qx) ? 239u : 127u))) {
                 crl_zero(d, crl_data_size(0));
                 return 0;
             }

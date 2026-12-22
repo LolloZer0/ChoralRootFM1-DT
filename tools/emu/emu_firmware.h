@@ -87,12 +87,24 @@ static void mix_block(int32_t *out, uint32_t n)        /* the audio ISR's block:
 {
     CR_PROF_START();             /* the ISR's stages (cr_cpu1.h): the tick from here to fx.c's parts */
     cr_audio_block(n);
+#if CR_DRUMS
     if (crl.dstep) {                                   /* the drums' step (as choralroot.c's) */
         crd_beat_step(crl.dstep - 1u);
         crl.dstep = 0;
     } else if (!crl.drum_run) {
         crd_now = 0;
     }
+    {
+        uint16_t live = crd_live_drain();
+        uint32_t sn;
+        for (sn = 0; sn < DSS_N; sn++) {
+            if ((live >> sn) & 1u)
+                cr_loop_drum_hit(&crl, sn, 0);
+            if ((live >> (sn + 8u)) & 1u)
+                cr_loop_drum_hit(&crl, sn, 1);
+        }
+    }
+#endif
     fx_mix_block(out, n);
     cr_click_mix(out, n);                              /* the metronome / count-in click */
     CR_PROF(CRP_MASTER);         /* the master, the USB tap, the click */
