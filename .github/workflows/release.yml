@@ -193,6 +193,8 @@ jobs:
     with:
       id: choralroot
       family: choralroot
+      # Fixes core_choralroot_params.c for ChoralRoot's per-part PERF API.
+      fm1vst-ref: f5ee37ba941e11f07f63683b3f2dfb1d61aec27e
 
   publish:
     needs: [draft, build, native]
