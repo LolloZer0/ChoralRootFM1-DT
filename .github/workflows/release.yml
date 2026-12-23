@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Build, sign and release the ChoralRoot FM-1 packages from a tag (BUILDING.md "Releasing"): the standard one and the
-# single-core one (choralroot-X.Y-1core.fwsc, docs/DUALCORE.md "Two packages"), both from one ./build.sh --release.
+# single-core one (choralroot-X.Y-1core.fwsc, docs/DUALCORE.md "Two packages"), both from one ./build.sh --release;
+# the native job also attaches the separately attested .fm1web package used by RemoteFM1.
 # The build runs in The Firmware Hub's shared workflow zvenson/fm1-build at its reviewed tag v1, which signs a GitHub
 # build attestation for every package and app: the hub then shows "Built from source on GitHub" on ChoralRoot's card,
 # and anyone can check a file with gh attestation verify (BUILDING.md "Checking a package").
@@ -182,8 +183,19 @@ jobs:
       packages: choralroot-*
       sdk: false                      # the three SDK files are vendored (tools/sdk; tools/build.py checks their SHA-256)
 
+  native:
+    needs: build
+    uses: Quixotic7/RemoteFM1/.github/workflows/fm1-native.yml@native-v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      id: choralroot
+      family: choralroot
+
   publish:
-    needs: [draft, build]
+    needs: [draft, build, native]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
