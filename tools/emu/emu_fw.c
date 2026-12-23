@@ -2,7 +2,11 @@
 /* The firmware side of the emulator: the firmware sources (emu_firmware.h) and the hooks of emu_hooks.h.
  * Everything Felucca-specific the emulator relies on is in this file's hook bodies. */
 #include <math.h>                                  /* (emu_touch_feed: a lean in octaves) */
+#if defined(__EMSCRIPTEN__)
+#include "wasm/compat/os/lock.h"
+#else
 #include <os/lock.h>
+#endif
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
