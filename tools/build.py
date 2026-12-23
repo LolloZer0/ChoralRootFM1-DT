@@ -63,8 +63,7 @@ LOADER_LOAD = 0x01C0A800
 LOADER_NAME = b"usb_hid_ota.bin"    # the file name the SPL looks for
 DOCKER_IMAGE = os.environ.get("JIELI_DOCKER_IMAGE", "debian:bookworm-slim")
 CFLAGS = ["-Os", "-ffunction-sections", "-fno-builtin", "-Wall", "-Wno-unused-function"]
-# pi32v2 accepts halfword-aligned entries (fm1_vec.S); limit per-function XIP padding on the app.
-APP_CFLAGS = [*CFLAGS, "-fdata-sections", "-falign-functions=2"]
+APP_CFLAGS = [*CFLAGS, "-fdata-sections"]
 LINE = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*\t(.*)$")
 
 # SDK files of AC79NN_SDK_V1.2.1_2023-12-13 (the tested version)
@@ -407,8 +406,12 @@ def build_app(stub, single=False):
     # engine's and the looper's API this unit does not call, fm1_vec.S's weak fault handler when cr_cpu1.h has its
     # own). app.ld KEEPs crt0, .ram_text and .c1_text; the vector stubs, the ISR wrappers and the second core's entry
     # are referred to from C (fm1_irq.h, fm1_cpu1.h), so they stay
-    tc("pi32v2/bin/ld", "--gc-sections", "-e", "_start", "-T", app_ld(), OUT / "crt0.o", OUT / "fm1_vec.o",
-       OUT / "fm1_isr.o", OUT / "fm1_cpu1.o", OUT / f"{UNIT}.o", "-o", elf)
+    link = ["pi32v2/bin/ld", "--gc-sections", "-e", "_start", "-T", app_ld()]
+    if os.environ.get("FM1_XIP_DIAGNOSTICS") == "1":
+        link += ["-Map", OUT / f"{UNIT}.map", "--cref"]
+    link += [OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o", OUT / "fm1_cpu1.o", OUT / f"{UNIT}.o",
+             "-o", elf]
+    tc(*link)
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin", "res.bin", "res2.bin"):
         (OUT / sect).unlink(missing_ok=True)
     *_, syms, dis, rt, hdr = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),

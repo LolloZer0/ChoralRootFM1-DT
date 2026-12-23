@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Manually build the 2-core image and retain linker diagnostics; this workflow never publishes a release.
+name: xip-diagnostic
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install JieLi toolchain
+        run: |
+          set -euo pipefail
+          tools/get_toolchain.sh "$HOME/.jieli"
+          echo "JIELI_TOOLCHAIN=$HOME/.jieli/toolchain" >> "$GITHUB_ENV"
+
+      - name: Install build Python dependencies
+        run: |
+          set -euo pipefail
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --disable-pip-version-check Pillow fonttools
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Build 2-core image with linker map
+        env:
+          CR_SINGLE_CORE: "0"
+          FM1_XIP_DIAGNOSTICS: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          python3 tools/build.py 2>&1 | tee build/xip-diagnostic-build.log
+
+      - name: Report section and symbol sizes
+        if: always()
+        run: |
+          set +e
+          mkdir -p build
+          report=build/xip-diagnostic.txt
+          {
+            echo "=== Toolchain ==="
+            if [[ -x "$HOME/.jieli/toolchain/pi32v2/bin/clang" ]]; then
+              "$HOME/.jieli/toolchain/pi32v2/bin/clang" --version
+            else
+              echo "JieLi toolchain unavailable"
+            fi
+            echo
+            echo "=== Object section sizes ==="
+            size="$HOME/.jieli/toolchain/pi32v2/bin/size"
+            [[ -x "$size" ]] || size="$HOME/.jieli/toolchain/common/bin/size"
+            if [[ -x "$size" && -f build/choralroot.o ]]; then
+              "$size" -A build/choralroot.o
+            else
+              echo "size utility or build/choralroot.o unavailable"
+            fi
+            echo
+            echo "=== Largest object symbols (top 100) ==="
+            nm="$HOME/.jieli/toolchain/pi32v2/bin/nm"
+            [[ -x "$nm" ]] || nm="$HOME/.jieli/toolchain/common/bin/nm"
+            if [[ -x "$nm" && -f build/choralroot.o ]]; then
+              "$nm" -S --size-sort --radix=d build/choralroot.o | tail -n 100
+            else
+              echo "nm utility or build/choralroot.o unavailable"
+            fi
+            echo
+            echo "=== Linker map section rows ==="
+            if [[ -f build/choralroot.map ]]; then
+              grep -E '^[[:space:]]*\.(text|rodata|ram_text|c1_text|data)(\.|[[:space:]])' \
+                build/choralroot.map | tail -n 200
+              echo "Full map: build/choralroot.map"
+            else
+              echo "Linker map unavailable"
+            fi
+          } 2>&1 | tee "$report"
+
+      - name: Upload linker diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: xip-diagnostic-${{ github.run_id }}
+          path: |
+            build/choralroot.map
+            build/xip-diagnostic-build.log
+            build/xip-diagnostic.txt
+          if-no-files-found: warn
+          retention-days: 7
