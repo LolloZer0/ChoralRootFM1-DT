@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install JieLi toolchain
         run: |
@@ -31,6 +33,15 @@ jobs:
           python3 -m venv .venv
           .venv/bin/python -m pip install --disable-pip-version-check Pillow fonttools
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Set up vendored JieLi AC79 SDK
+        run: |
+          set -euo pipefail
+          sdk="$GITHUB_WORKSPACE/tools/sdk"
+          test -s "$sdk/cpu/wl82/tools/uboot.boot"
+          test -s "$sdk/cpu/wl82/tools/cfg_tool.bin"
+          test -s "$sdk/cpu/wl82/tools/cfg/eq_cfg_hw.bin"
+          echo "AC79_SDK=$sdk" >> "$GITHUB_ENV"
 
       - name: Build 2-core image with linker map
         env:
@@ -54,6 +65,7 @@ jobs:
             else
               echo "JieLi toolchain unavailable"
             fi
+            echo "AC79_SDK=${AC79_SDK:-unset}"
             echo
             echo "=== Object section sizes ==="
             size="$HOME/.jieli/toolchain/pi32v2/bin/size"
