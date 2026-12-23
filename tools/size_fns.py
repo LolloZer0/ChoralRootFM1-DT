@@ -36,21 +36,7 @@ SIZE_FUNCS = ["fm1_main", "felucca_init",
               # cr_engine.c's chord naming (display only: the screen's snapshot and the UI, never a voice; HISTORY 3y318)
               "crx_str", "crx_cat", "crx_app", "crx_figure", "crx_name_std", "cr_chord_name", "crx_degree",
               "cr_chord_numeral", "cr_chord_solfege", "cr_note_name", "crx_recog_at", "crx_recog", "cr_chord_recognise",
-              "crx_single", "crx_singles", "crx_heard", "cr_chord_info",
-              # engine queries used by the UI snapshot / labels only (not the engine's render or event paths)
-              "cr_mods_held", "cr_mods_active", "cr_perform_shown", "cr_perform_pos", "cr_perform_stepping",
-              "cr_voices", "cr_pending", "cr_scale_name", "cr_scale_minor", "cr_pattern_name",
-              # cr_out.c's power-on setup and UI snapshot (not its audio / MIDI dispatch)
-              "cr_out_init", "cr_snapshot",
-              # cr_loop.c's setup, persistence, UI queries and editor paths (not the audio block, clock,
-              # capture or playback)
-              "crl_zero", "crl_ed_renorm", "crl_ed_sp", "crl_put16", "crl_put32", "crl_get16", "crl_get32",
-              "cr_loop_init", "cr_loop_seed", "cr_loop_drum_sink", "cr_loop_pos", "cr_loop_ring", "cr_loop_where",
-              "cr_loop_ed_open", "cr_loop_ed_close", "cr_loop_ed_map", "cr_loop_ed_cursor", "cr_loop_ed_clear",
-              "cr_loop_ed_setnlen", "cr_loop_ed_setnfrac", "cr_loop_ed_prop", "cr_loop_ed_setprop", "cr_loop_ed_len",
-              "cr_loop_ed_vel", "cr_loop_ed_transpose", "cr_loop_pack", "cr_loop_unpack",
-              # cr_drum.c's setup and screen helpers (not a hit, clock or render path)
-              "crd_kit_load", "crd_beat_blend", "crd_beat_dens", "crd_beat_at"]
+              "crx_single", "crx_singles", "crx_heard", "cr_chord_info"]
 DEF = re.compile(r"^(?:static|void|int|uint\w*|int\w*|const)\b[^;=(]*?\b([A-Za-z_]\w*)\s*\(", re.M)
 IR_DEF = re.compile(r"^(define [^\n]*?@\"?([\w.]+)\"?\([^\n]*\)(?: unnamed_addr| local_unnamed_addr)?)( #\d+[^\n]*\{)$",
                     re.M)

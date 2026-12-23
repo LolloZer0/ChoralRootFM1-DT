@@ -573,19 +573,23 @@ static uint32_t crd_beat_at(uint32_t d, uint32_t st)
     return lv > 255u - crd_dens[d % 3u] ? (lv > 192u ? 2u : 1u) : 0u;
 }
 
-/* a hit of sound sn (the ISR): its drum's knobs; acc: an accent (the full level; else 70 %). The snare's Character past
- * 64 fades the snare out and the clap in; the closed hat chokes the open one */
-static __attribute__((noinline)) void crd_hit(uint32_t sn, int acc)
+/* the shared strike path: Grids crossfades snare / clap; a live hit bypasses that crossfade and updates the screen */
+static __attribute__((noinline)) void crd_hit_do(uint32_t sn, int acc, uint32_t velocity, int live)
 {
     const crd_knob_t *kn;
-    uint32_t c, lvl, m, xf, lv;
+    uint32_t d, c, lvl, m, xf, lv;
     if (sn >= DSS_N || !crd_kit_ok)
         return;
+    d = CRD_DRUM_OF[sn];
     kn = &crd_knob[sn == DSS_KICK ? CRD_KICK : sn <= DSS_CLAP ? CRD_SNARE : CRD_HAT];
     c = kn->chr;
-    lvl = (uint32_t)crd_level * (acc ? 100u : 70u) / 100u;
+    if (live) {
+        crd_acc[d] = (uint8_t)(acc != 0);
+        crd_hitn[d]++;
+    }
+    lvl = (uint32_t)crd_level * (velocity > 100u ? 100u : velocity) / 100u;
     m = c;
-    if (sn == DSS_SNARE || sn == DSS_CLAP) {
+    if (!live && (sn == DSS_SNARE || sn == DSS_CLAP)) {
         xf = c > 64u ? (c - 64u) * 127u / 63u : 0u;           /* the clap's share, 0..127 */
         if (sn == DSS_SNARE) {
             m = c < 64u ? c * 2u : 127u;
@@ -595,7 +599,7 @@ static __attribute__((noinline)) void crd_hit(uint32_t sn, int acc)
             lvl = lvl * xf / 127u;
         }
     }
-    lv = crd_lvl[CRD_DRUM_OF[sn]];
+    lv = crd_lvl[d];
     if (!lvl || !lv)
         return;
     if (sn == DSS_HATC)
@@ -603,6 +607,12 @@ static __attribute__((noinline)) void crd_hit(uint32_t sn, int acc)
     ds_strike(&crd_v[sn], &crd_kit, sn, (int32_t)m, kn->tune, kn->decay, lvl);
     if (lv != 64u)                                       /* the drum's Level (3y303): x lv / 64 on the hit's gain */
         crd_v[sn].out = (crd_v[sn].out * (int32_t)lv) >> 6;
+}
+
+/* a Grids hit: acc selects the full level or 70%; Character crossfades snare and clap */
+static __attribute__((noinline)) void crd_hit(uint32_t sn, int acc)
+{
+    crd_hit_do(sn, acc, acc ? 100u : 70u, 0);
 }
 
 /* the UI's live hit queue (main loop -> audio ISR); a bit per sound and accent */
@@ -617,26 +627,9 @@ static void crd_live_hit(uint32_t sn, int acc)
     CRD_IRQ_ON();
 }
 
-/* a live sound: no snare / clap crossfade, so each triggered voice is at full level */
 static __attribute__((noinline)) void crd_hit_live_level(uint32_t sn, int acc, uint32_t velocity)
 {
-    const crd_knob_t *kn;
-    uint32_t d, lvl, lv;
-    if (sn >= DSS_N || !crd_kit_ok)
-        return;
-    d = CRD_DRUM_OF[sn];
-    kn = &crd_knob[sn == DSS_KICK ? CRD_KICK : sn <= DSS_CLAP ? CRD_SNARE : CRD_HAT];
-    crd_acc[d] = (uint8_t)(acc != 0);
-    crd_hitn[d]++;
-    lvl = (uint32_t)crd_level * (velocity > 100u ? 100u : velocity) / 100u;
-    lv = crd_lvl[d];
-    if (!lvl || !lv)
-        return;
-    if (sn == DSS_HATC)
-        crd_v[DSS_HATO].choke = 1;
-    ds_strike(&crd_v[sn], &crd_kit, sn, kn->chr, kn->tune, kn->decay, lvl);
-    if (lv != 64u)
-        crd_v[sn].out = (crd_v[sn].out * (int32_t)lv) >> 6;
+    crd_hit_do(sn, acc, velocity, 1);
 }
 
 static void crd_hit_live(uint32_t sn, int acc)
@@ -677,12 +670,12 @@ static __attribute__((noinline)) void crd_beat_step(uint32_t st)
             continue;
         acc = lv > 192u;
         if (d == 0u) {
-            crd_hit(DSS_KICK, acc);
+            crd_hit_do(DSS_KICK, acc, acc ? 100u : 70u, 0);
         } else if (d == 1u) {
-            crd_hit(DSS_SNARE, acc);
-            crd_hit(DSS_CLAP, acc);
+            crd_hit_do(DSS_SNARE, acc, acc ? 100u : 70u, 0);
+            crd_hit_do(DSS_CLAP, acc, acc ? 100u : 70u, 0);
         } else {
-            crd_hit(acc ? DSS_HATO : DSS_HATC, 1);
+            crd_hit_do(acc ? DSS_HATO : DSS_HATC, 1, 100u, 0);
         }
         crd_acc[d] = (uint8_t)acc;
         crd_hitn[d]++;
