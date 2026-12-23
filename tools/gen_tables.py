@@ -201,7 +201,9 @@ def fm6_tables():
     # stored once, mirrored into RAM by fm6_tables_init (it was stored twice over, in .data: the same RAM, 2 KB of flash less)
     L += arr("FM6_MKI_LOG_H", "uint16_t", lg, 16)                     # a quarter cycle; the half is it and its mirror
     L += ["static uint16_t FM6_MKI_LOG[2048];                /* half a cycle (the sign: the phase): fm6_tables_init */"]
-    L += arr("FM6_MKI_EXP", "uint16_t", [4096 + ex[i ^ 1023] for i in range(1024)], 16, ram=True)   # 4096 + exp, reversed
+    mki_exp = [4096 + ex[i ^ 1023] for i in range(1024)]       # 4096 + exp, reversed
+    L += [f"#define FM6_MKI_EXP_CHECK {sum((i + 1) * v for i, v in enumerate(mki_exp)) & 0xFFFFFFFF}u",
+          "static uint16_t FM6_MKI_EXP[1024]; /* rebuilt from FM6_EXP2 at power-on */"]
     # OPL (EngineOpl.cpp): the OPL's quarter-wave log sine and exponent ROMs
     opl_log = [
         2137, 1731, 1543, 1419, 1326, 1252, 1190, 1137, 1091, 1050, 1013, 979, 949, 920, 894, 869,
@@ -255,8 +257,10 @@ def fm6_tables():
           "        u = nu;",
           "    }",
           "    FM6_SIN[1024] = 0;",
-          "    for (i = 0; i < 1024u; i++)",
+          "    for (i = 0; i < 1024u; i++) {",
           "        FM6_MKI_LOG[i] = FM6_MKI_LOG[2047u - i] = FM6_MKI_LOG_H[i];",
+          "        FM6_MKI_EXP[i] = (uint16_t)(4096u + ((FM6_EXP2[1023u - i] - 0x40000000u + 0x20000u) >> 18));",
+          "    }",
           "    for (i = 0; i < 256u; i++)",
           "        FM6_OPL_LOG[i] = FM6_OPL_LOG[511u - i] = FM6_OPL_LOG_H[i];",
           "}"]

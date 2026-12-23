@@ -210,10 +210,13 @@ tables in `.data`, 12 KB, the per-sample lookups out of the flash cache; Felucca
 part state left the RAM); POOL 294740 -> 303116 B (85.7 -> 88.1 %, +8376: the DX7 receive buffer 4104, the patch
 store 2 x 2064, the bank 3472 -> 3612; `eng_state` takes no more than PHYS's slots took).
 
-Since 3y127 (the flash diet) three of the RAM tables are not stored in flash at all: `FM6_SIN` is built at power-on by
-Dexed's integer rotation (`fm6_tables_init`, generated into `build/gen/felucca_tables.h`; bit for bit the table
-`gen_tables.py` computes, `FM6_SIN_CHECK` its checksum), and `FM6_MKI_LOG` / `FM6_OPL_LOG` are mirrored from the half
-they repeat (`FM6_MKI_LOG_H`, `FM6_OPL_LOG_H`): the same RAM (`.bss` where it was `.data`), 6.5 KB of XIP less.
+Since 3y127 (the flash diet), `FM6_SIN` is built at power-on by Dexed's integer rotation (`fm6_tables_init`, generated
+into `build/gen/felucca_tables.h`; bit for bit the table `gen_tables.py` computes, `FM6_SIN_CHECK` its checksum), and
+`FM6_MKI_LOG` / `FM6_OPL_LOG` are mirrored from the half they repeat (`FM6_MKI_LOG_H`, `FM6_OPL_LOG_H`). `FM6_MKI_EXP`
+is now rebuilt there from the existing `FM6_EXP2` table with the same rounding as the generated values
+(`FM6_MKI_EXP_CHECK` verifies them). Its 2 KB initializer no longer duplicates `FM6_EXP2` in `.data`, saving 2 KB of
+initialized XIP. The four runtime arrays occupy the same RAM as before; the LOG quarter tables remain in flash.
+`FM6_OPL_EXP` remains initialized in `.data`.
 
 ## Tests
 

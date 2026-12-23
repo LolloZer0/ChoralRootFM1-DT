@@ -210,11 +210,13 @@ static double centroid(const double *y, uint32_t a)       /* the spectral centro
  * cycle and 0 at 0, 512 and 1024; FM6_MKI_LOG and FM6_OPL_LOG are their stored quarters mirrored */
 static void tables(void)
 {
-    uint32_t i, sum = 0;
+    uint32_t i, sum = 0, exp_sum = 0;
     int ok = 1;
     fm6_tables_init();
     for (i = 0; i < 1025u; i++)
         sum += (i + 1u) * (uint32_t)FM6_SIN[i];
+    for (i = 0; i < 1024u; i++)
+        exp_sum += (i + 1u) * FM6_MKI_EXP[i];
     for (i = 0; i < 512u; i++)
         ok &= FM6_SIN[i + 512u] == -FM6_SIN[i];
     for (i = 0; i < 1024u; i++)
@@ -224,6 +226,8 @@ static void tables(void)
     check("tables: FM6_SIN built at power-on is the generator's (checksum), odd, 0 at 0 / 512 / 1024; the log-sine "
           "halves mirror their stored quarters",
           ok && sum == FM6_SIN_CHECK && FM6_SIN[0] == 0 && FM6_SIN[512] == 0 && FM6_SIN[1024] == 0);
+    check("tables: FM6_MKI_EXP rebuilt from FM6_EXP2 matches the generated table",
+          exp_sum == FM6_MKI_EXP_CHECK);
 }
 
 /* -------------------------------------------------------------- SysEx --- */
