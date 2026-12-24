@@ -281,9 +281,12 @@ jobs:
               -f version="$fm1" -f ref="$GITHUB_REF_NAME"
           echo "::notice::pages.yml started for $fm1 from $GITHUB_REF_NAME (the SMK-37 test installer offers $VERSION)"
 
+  # Standalone RemoteFM1 artifact for the ChoralRoot_DONT fork, based on ChoralRoot.
+  # Keep the core ID choralroot for the existing glue and manifest contract.
   rfm1:
+    name: ChoralRoot_DONT RFM1 (based on ChoralRoot)
     needs: publish
-    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -321,7 +324,7 @@ jobs:
           sudo apt-get install -y cmake rsync libraqm0 libfribidi0
           python -m pip install --upgrade pillow fonttools numpy
 
-      - name: Use this fork's metadata and release identity
+      - name: Use ChoralRoot_DONT fork metadata and release identity
         working-directory: fm1vst
         run: |
           python - <<'PY'
