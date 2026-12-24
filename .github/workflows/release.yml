@@ -301,7 +301,10 @@ jobs:
           repository: Quixotic7/FM1VST
           ref: ${{ env.FM1VST_REF }}
           path: fm1vst
-          submodules: recursive
+
+      - name: Initialize required FM1VST submodule (CoralFlower)
+        working-directory: fm1vst
+        run: git submodule update --init --depth=1 cores/CoralFlower
 
       - name: This firmware at the release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
