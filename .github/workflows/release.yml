@@ -280,3 +280,87 @@ jobs:
           gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" \
               -f version="$fm1" -f ref="$GITHUB_REF_NAME"
           echo "::notice::pages.yml started for $fm1 from $GITHUB_REF_NAME (the SMK-37 test installer offers $VERSION)"
+
+  rfm1:
+    needs: publish
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      FM1VST_REF: e50e77ec41dedd8d8c041186a7d01978c80570e2
+      EMSDK_VERSION: "6.0.13"
+    steps:
+      - name: FM1VST (the RFM1 glue and tools)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Quixotic7/FM1VST
+          ref: ${{ env.FM1VST_REF }}
+          path: fm1vst
+
+      - name: This firmware at the release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: fm1vst/cores/ChoralRootFM1
+          persist-credentials: false
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: ${{ env.EMSDK_VERSION }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: The generators' tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake rsync libraqm0 libfribidi0
+          python -m pip install --upgrade pillow fonttools numpy
+
+      - name: Use this fork's metadata and release identity
+        working-directory: fm1vst
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("core-glue/choralroot/core_choralroot.cmake")
+          text = path.read_text()
+          old = '''fm1_add_rfm1(choralroot AUTHORS "Quixotic7" METADATA skins/choralroot/RemoteFM1Metadata.json WANTS cpu2 rd1 tk1 ep1
+             TAKEOVER_NAME ChoralRoot TAKEOVER_CLAIMS screen pads steps knobs jog buttons)'''
+          new = '''fm1_add_rfm1(choralroot AUTHORS "Quixotic7" "LolloZer0" METADATA "${FM1_RFM1_METADATA}"
+             SOURCE_URL "${FM1_RFM1_SOURCE_URL}" VERSION "${FM1_RFM1_VERSION}" WANTS cpu2 rd1 tk1 ep1
+             TAKEOVER_NAME ChoralRoot TAKEOVER_CLAIMS screen pads steps knobs jog buttons)'''
+          if text.count(old) != 1:
+              raise SystemExit("Expected exactly one pinned ChoralRoot fm1_add_rfm1 call")
+          path.write_text(text.replace(old, new, 1))
+          PY
+
+      - name: Build and test the .rfm1
+        working-directory: fm1vst
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          cmake -S . -B build-rfm1 \
+            -DFM1_RFM1_ONLY=ON \
+            -DFM1_PUBLIC_BUILD=ON \
+            -DFM1_ONLY_CORES=choralroot \
+            -DCR_PYTHON="$(command -v python)" \
+            -DFM1_RFM1_METADATA="$GITHUB_WORKSPACE/fm1vst/cores/ChoralRootFM1/RemoteFM1Metadata.json" \
+            -DFM1_RFM1_SOURCE_URL="https://github.com/$GITHUB_REPOSITORY@$GITHUB_SHA" \
+            -DFM1_RFM1_VERSION="$VERSION"
+          cmake --build build-rfm1 --target rfm1_choralroot rfm1_run
+          ctest --test-dir build-rfm1 -R '^rfm1_choralroot$' --output-on-failure
+
+      - name: Attach the .rfm1 to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          gh release upload "$GITHUB_REF_NAME" \
+            "fm1vst/build-rfm1/rfm1/choralroot-${VERSION}.rfm1" \
+            --clobber --repo "$GITHUB_REPOSITORY"
