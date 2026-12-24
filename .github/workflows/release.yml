@@ -302,9 +302,24 @@ jobs:
           ref: ${{ env.FM1VST_REF }}
           path: fm1vst
 
-      - name: Initialize required FM1VST submodule (CoralFlower)
+      - name: Initialize required FM1VST submodules (choralroot family)
         working-directory: fm1vst
-        run: git submodule update --init --depth=1 cores/CoralFlower
+        run: |
+          set -euo pipefail
+          refs=$(grep -rhoE 'cores/[A-Za-z0-9._-]+' core-glue/choralroot/ \
+            | sort -u \
+            | grep -vx 'cores/ChoralRootFM1' || true)
+          echo "Referenced in core-glue/choralroot/: ${refs:-none}"
+          for sub in $refs; do
+            name=$(git config --file .gitmodules --get-regexp '^submodule\..*\.path$' \
+              | awk -v p="$sub" '$2 == p { sub(/^submodule\./, "", $1); sub(/\.path$/, "", $1); print $1; exit }' || true)
+            if [ -n "$name" ] && git config --file .gitmodules --get "submodule.${name}.url" >/dev/null 2>&1; then
+              echo "Initializing $sub (key:$name)"
+              git submodule update --init --depth=1 "$sub"
+            else
+              echo "Skipping $sub (no registered URL in .gitmodules)"
+            fi
+          done
 
       - name: This firmware at the release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
