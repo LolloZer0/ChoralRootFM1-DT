@@ -328,18 +328,75 @@ jobs:
         working-directory: fm1vst
         run: |
           python - <<'PY'
+          import re
           from pathlib import Path
 
           path = Path("core-glue/choralroot/core_choralroot.cmake")
           text = path.read_text()
-          old = '''fm1_add_rfm1(choralroot AUTHORS "Quixotic7" METADATA skins/choralroot/RemoteFM1Metadata.json WANTS cpu2 rd1 tk1 ep1
-             TAKEOVER_NAME ChoralRoot TAKEOVER_CLAIMS screen pads steps knobs jog buttons)'''
-          new = '''fm1_add_rfm1(choralroot AUTHORS "Quixotic7" "LolloZer0" METADATA "${FM1_RFM1_METADATA}"
-             SOURCE_URL "${FM1_RFM1_SOURCE_URL}" VERSION "${FM1_RFM1_VERSION}" WANTS cpu2 rd1 tk1 ep1
-             TAKEOVER_NAME ChoralRoot TAKEOVER_CLAIMS screen pads steps knobs jog buttons)'''
-          if text.count(old) != 1:
-              raise SystemExit("Expected exactly one pinned ChoralRoot fm1_add_rfm1 call")
-          path.write_text(text.replace(old, new, 1))
+          call_re = re.compile(r"fm1_add_rfm1\(\s*choralroot\b.*?\)", re.DOTALL)
+          matches = list(call_re.finditer(text))
+          print("Existing fm1_add_rfm1(choralroot ...) invocation(s):")
+          for match in matches:
+              print(match.group(0))
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one ChoralRoot fm1_add_rfm1 call, found {len(matches)}")
+
+          call = matches[0].group(0)
+          list_end = (
+              r"MEMORY_MIB|STACK_KIB|LICENSE_FILES|SOURCE_URL|DEFINES|FLAGS|INCLUDES|RUN_ARGS|"
+              r"READOUT_TEST|HOSTED_DESPITE_GATE|VIRTUAL|NEEDS|FOLDERS|NO_SKIN|NO_LABELS|"
+              r"METADATA|WANTS|VERSION|TAKEOVER_NAME|TAKEOVER_CLAIMS|AUDIO_OUT"
+          )
+          authors_re = re.compile(rf"\bAUTHORS\b(?P<values>.*?)(?=\s+(?:{list_end})\b|$)", re.DOTALL)
+          authors_matches = list(authors_re.finditer(call))
+          if len(authors_matches) > 1:
+              raise SystemExit("Expected at most one AUTHORS argument in ChoralRoot fm1_add_rfm1 call")
+          required_authors = ("Quixotic7", "LolloZer0")
+          if not authors_matches:
+              call = re.sub(
+                  r"(fm1_add_rfm1\(\s*choralroot\b)",
+                  r'\1 AUTHORS "Quixotic7" "LolloZer0"',
+                  call,
+                  count=1,
+              )
+          else:
+              author_match = authors_matches[0]
+              author_values = author_match.group("values")
+              missing = [
+                  name for name in required_authors
+                  if not re.search(rf'(?<![\w])"?{re.escape(name)}"?(?![\w])', author_values)
+              ]
+              if missing:
+                  end = author_match.end("values")
+                  call = call[:end].rstrip() + "".join(f' "{name}"' for name in missing) + call[end:]
+
+          def set_or_append(call, keyword, value):
+              argument_re = re.compile(rf'\b{keyword}\b\s+(?:"[^"]*"|[^\s)]+)')
+              arguments = list(argument_re.finditer(call))
+              if len(arguments) > 1:
+                  raise SystemExit(f"Expected at most one {keyword} argument in ChoralRoot fm1_add_rfm1 call")
+              if arguments:
+                  return argument_re.sub(f"{keyword} {value}", call, count=1)
+              end = call.rfind(")")
+              if end < 0:
+                  raise SystemExit("ChoralRoot fm1_add_rfm1 call has no closing parenthesis")
+              return call[:end].rstrip() + f" {keyword} {value}" + call[end:]
+
+          def append_if_missing(call, keyword, value):
+              arguments = list(re.finditer(rf"\b{keyword}\b", call))
+              if len(arguments) > 1:
+                  raise SystemExit(f"Expected at most one {keyword} argument in ChoralRoot fm1_add_rfm1 call")
+              if arguments:
+                  return call
+              end = call.rfind(")")
+              if end < 0:
+                  raise SystemExit("ChoralRoot fm1_add_rfm1 call has no closing parenthesis")
+              return call[:end].rstrip() + f" {keyword} {value}" + call[end:]
+
+          call = set_or_append(call, "METADATA", '"${FM1_RFM1_METADATA}"')
+          call = append_if_missing(call, "SOURCE_URL", '"${FM1_RFM1_SOURCE_URL}"')
+          call = append_if_missing(call, "VERSION", '"${FM1_RFM1_VERSION}"')
+          path.write_text(text[:matches[0].start()] + call + text[matches[0].end():])
           PY
 
       - name: Build and test the .rfm1
