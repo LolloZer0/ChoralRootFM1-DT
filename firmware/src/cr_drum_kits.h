@@ -1,10 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 CoralFlower contributors (FicusFicusov, <https://github.com/FicusFicusov/CoralFlower>)
  * Modifications Copyright (C) 2026 ChoralRoot FM-1 contributors (a fork of Felucca) */
-/* The drums' kits (cr_drum.c): CoralFlower's drum_kits.c (0.6, 7c44dc1), voiced by ear and named by CoralFlower's
- * owner (as X Club .. X Break there; ChoralRoot's names drop the X, its owner 2026-11-11). All six of its kits, and of
- * each only the five sounds ChoralRoot's drums play (kick,
- * snare, clap, closed and open hat: the tom, rim, bell and cymbal rows left out).
+/* The drums' kits (cr_drum.c): SLOOP's 808, 909, Afro, Ambient and Tribal synth kits translated to ChoralRoot's
+ * existing voices, with the original ChoralRoot Lo-Fi kit retained in slot 2. Each kit uses the five sounds
+ * ChoralRoot's drums play (kick, snare, clap, closed and open hat).
  *
  * A row: wave, noise, filter, teeth, route, pitch (p16), metal pitch (p16), ratio (Q12), then BEND BTAU ODEC O2 OLEV
  * CUT RES NDEC NLEV FM GAP CLICK DRIVE LEVEL (0..127; LEVEL 0.5 dB a step, 96 as is). Times (BTAU ODEC NDEC): 0.3 ms x
@@ -22,40 +21,40 @@
 #define CRD_RES          /* (choralroot.c: the resource region's section on the FM-1) */
 #endif
 
-static const char *const CRD_KIT_NAME[] = {"Club", "Deep", "Lo-Fi", "Live", "Tech", "Break"};
+static const char *const CRD_KIT_NAME[] = {"808", "909", "Lo-Fi", "Afro", "Ambient", "Tribal"};
 static const crd_kit_t CRD_KITS[] CRD_RES = {
-    {   /* Club: club 909: a punchy kick, a bright snare, metallic cymbals */
+    {   /* 808: SLOOP's sub kick, two-tone snare and metallic hats */
      {
-        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 528, 0, 12288, 80, 58, 84, 50, 127, 95, 10, 30, 30, 0, 0, 70, 70, 99),
-        DS(DSW_ADD, DSN_WHITE, DSF_BP, 0, 0, 864, 0, 7496, 12, 50, 66, 90, 110, 106, 0, 76, 110, 0, 0, 40, 20, 104),
-        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 82, 40, 82, 115, 0, 40, 0, 15, 109),
-        DS(DSW_SINE, DSN_FM, DSF_HP, 0, 0, 0, 1383, 0, 0, 0, 0, 0, 0, 104, 20, 55, 110, 70, 20, 50, 0, 99),
-        DS(DSW_SINE, DSN_FM, DSF_HP, 0, 0, 0, 1383, 0, 0, 0, 0, 0, 0, 100, 20, 88, 105, 70, 25, 40, 0, 81),
+        DS(DSW_SINE, DSN_NONE, DSF_LP, 0, 0, 502, 0, 0, 72, 68, 114, 0, 124, 127, 0, 74, 0, 0, 0, 15, 36, 91),
+        DS(DSW_ADD, DSN_WHITE, DSF_HP, 0, 0, 864, 0, 7296, 12, 56, 86, 122, 96, 82, 16, 91, 100, 0, 0, 22, 0, 94),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 694, 0, 0, 0, 60, 84, 0, 0, 74, 49, 96, 122, 0, 81, 0, 0, 120),
+        DS(DSW_SINE, DSN_METAL, DSF_BP, 0, 0, 892, 892, 0, 0, 60, 84, 0, 0, 116, 53, 71, 118, 0, 0, 10, 0, 90),
+        DS(DSW_SINE, DSN_METAL, DSF_BP, 0, 0, 892, 892, 0, 0, 60, 84, 0, 0, 115, 49, 104, 114, 0, 0, 0, 0, 124),
      },
      {
-        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 528, 0, 12288, 90, 62, 86, 60, 127, 100, 10, 33, 40, 0, 0, 90, 85, 103),
-        DS(DSW_ADD, DSN_WHITE, DSF_BP, 0, 0, 864, 0, 7496, 16, 50, 68, 100, 118, 109, 0, 79, 122, 0, 0, 60, 30, 108),
-        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 84, 40, 85, 125, 0, 38, 0, 25, 113),
-        DS(DSW_SINE, DSN_FM, DSF_HP, 0, 0, 0, 1383, 0, 0, 0, 0, 0, 0, 106, 20, 58, 123, 78, 20, 65, 0, 103),
-        DS(DSW_SINE, DSN_FM, DSF_HP, 0, 0, 0, 1383, 0, 0, 0, 0, 0, 0, 102, 20, 91, 117, 78, 25, 55, 0, 85),
+        DS(DSW_SINE, DSN_NONE, DSF_LP, 0, 0, 502, 0, 0, 80, 68, 114, 0, 124, 127, 0, 74, 12, 0, 0, 35, 48, 95),
+        DS(DSW_ADD, DSN_WHITE, DSF_HP, 0, 0, 864, 0, 7296, 20, 56, 86, 122, 96, 102, 16, 91, 112, 0, 0, 42, 12, 98),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 694, 0, 0, 8, 60, 84, 0, 0, 94, 49, 96, 127, 0, 81, 20, 12, 124),
+        DS(DSW_SINE, DSN_METAL, DSF_BP, 0, 0, 892, 892, 0, 8, 60, 84, 0, 0, 127, 53, 71, 127, 0, 0, 30, 12, 94),
+        DS(DSW_SINE, DSN_METAL, DSF_BP, 0, 0, 892, 892, 0, 8, 60, 84, 0, 0, 127, 49, 104, 126, 0, 0, 20, 12, 127),
      },
-     32, 40, 1, 0, 0, 0},
-    {   /* Deep: deep 808: a long sub boom, a two-tone snare, square-wave cymbals */
+     16, 20, 1, 0, 0, 0},
+    {   /* 909: SLOOP's punchy kick, driven snare and cymbal hats */
      {
-        DS(DSW_ADD, DSN_NONE, DSF_LP, 0, 0, 485, 0, 12288, 24, 62, 106, 35, 127, 64, 0, 0, 0, 0, 0, 15, 45, 95),
-        DS(DSW_ADD, DSN_WHITE, DSF_HP, 0, 0, 934, 0, 8192, 4, 50, 70, 90, 115, 102, 10, 70, 90, 0, 0, 10, 0, 93),
-        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 72, 70, 94, 120, 0, 30, 0, 0, 97),
-        DS(DSW_SINE, DSN_METAL, DSF_HP, 0, 0, 0, 894, 0, 0, 0, 0, 0, 0, 108, 30, 50, 110, 0, 8, 20, 0, 106),
-        DS(DSW_SINE, DSN_METAL, DSF_HP, 0, 0, 0, 894, 0, 0, 0, 0, 0, 0, 106, 30, 92, 105, 0, 8, 15, 0, 90),
+        DS(DSW_SINE, DSN_WHITE, DSF_LP, 0, 0, 512, 0, 0, 120, 68, 102, 0, 124, 103, 12, 43, 40, 0, 0, 38, 36, 101),
+        DS(DSW_ADD, DSN_WHITE, DSF_HP, 0, 0, 871, 0, 6528, 28, 57, 85, 97, 92, 71, 12, 95, 116, 0, 0, 30, 22, 100),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 694, 0, 0, 0, 60, 84, 0, 0, 76, 53, 99, 124, 0, 81, 0, 0, 118),
+        DS(DSW_SINE, DSN_METAL, DSF_HP, 0, 0, 924, 924, 0, 0, 60, 84, 0, 0, 113, 33, 76, 114, 0, 8, 12, 0, 119),
+        DS(DSW_SINE, DSN_METAL, DSF_HP, 0, 0, 924, 924, 0, 0, 60, 84, 0, 0, 112, 33, 107, 110, 0, 8, 0, 0, 106),
      },
      {
-        DS(DSW_ADD, DSN_NONE, DSF_LP, 0, 0, 485, 0, 12288, 34, 64, 108, 35, 127, 64, 0, 0, 0, 0, 0, 35, 57, 99),
-        DS(DSW_ADD, DSN_WHITE, DSF_HP, 0, 0, 934, 0, 8192, 8, 50, 72, 100, 123, 105, 10, 73, 102, 0, 0, 30, 10, 97),
-        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 74, 70, 97, 127, 0, 28, 0, 10, 101),
-        DS(DSW_SINE, DSN_METAL, DSF_HP, 0, 0, 0, 894, 0, 0, 0, 0, 0, 0, 110, 30, 53, 123, 0, 8, 35, 0, 110),
-        DS(DSW_SINE, DSN_METAL, DSF_HP, 0, 0, 0, 894, 0, 0, 0, 0, 0, 0, 108, 30, 95, 117, 0, 8, 30, 0, 94),
+        DS(DSW_SINE, DSN_WHITE, DSF_LP, 0, 0, 512, 0, 0, 127, 68, 102, 0, 124, 123, 12, 43, 52, 0, 0, 58, 48, 105),
+        DS(DSW_ADD, DSN_WHITE, DSF_HP, 0, 0, 871, 0, 6528, 36, 57, 85, 97, 92, 91, 12, 95, 127, 0, 0, 50, 34, 104),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 694, 0, 0, 8, 60, 84, 0, 0, 96, 53, 99, 127, 0, 81, 20, 12, 122),
+        DS(DSW_SINE, DSN_METAL, DSF_HP, 0, 0, 924, 924, 0, 8, 60, 84, 0, 0, 127, 33, 76, 126, 0, 8, 32, 12, 123),
+        DS(DSW_SINE, DSN_METAL, DSF_HP, 0, 0, 924, 924, 0, 8, 60, 84, 0, 0, 127, 33, 107, 122, 0, 8, 20, 12, 110),
      },
-     24, 30, 1, 0, 0, 0},
+     16, 24, 1, 0, 0, 0},
     {   /* Lo-Fi: lo-fi: dusty and dull, short, soft cymbals, an old sampler's grit */
      {
         DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 552, 0, 12288, 30, 55, 80, 35, 127, 70, 0, 40, 15, 0, 0, 0, 70, 102),
@@ -72,53 +71,53 @@ static const crd_kit_t CRD_KITS[] CRD_RES = {
         DS(DSW_SINE, DSN_RING, DSF_BP, 0, 0, 0, 1270, 0, 0, 0, 0, 0, 0, 102, 20, 83, 117, 0, 16, 0, 30, 94),
      },
      40, 50, 3, 8, 0, 0},
-    {   /* Live: acoustic-like: a beater kick, wired snare, natural toms, a room */
+    {   /* Afro: SLOOP's round kick, bright snare and inherited 808 hats */
      {
-        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 574, 0, 6144, 18, 50, 74, 40, 127, 92, 0, 44, 60, 0, 0, 110, 0, 110),
-        DS(DSW_ADD, DSN_WHITE, DSF_BP, 0, 0, 885, 0, 6513, 6, 45, 70, 70, 105, 104, 0, 86, 120, 0, 0, 90, 10, 92),
-        DS(DSW_SINE, DSN_WHITE, DSF_BP, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 86, 20, 66, 110, 0, 75, 0, 0, 121),
-        DS(DSW_SINE, DSN_RING, DSF_BP, 0, 0, 0, 1300, 0, 0, 0, 0, 0, 0, 104, 10, 60, 110, 40, 12, 50, 0, 101),
-        DS(DSW_SINE, DSN_RING, DSF_BP, 0, 0, 0, 1300, 0, 0, 0, 0, 0, 0, 102, 10, 96, 105, 40, 12, 40, 0, 92),
+        DS(DSW_SINE, DSN_NONE, DSF_LP, 0, 0, 552, 0, 0, 72, 68, 98, 0, 120, 85, 12, 74, 0, 0, 0, 12, 36, 102),
+        DS(DSW_ADD, DSN_WHITE, DSF_BP, 0, 0, 1024, 0, 6144, 12, 50, 76, 69, 92, 103, 37, 76, 70, 0, 0, 30, 0, 106),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 694, 0, 0, 0, 60, 84, 0, 0, 74, 49, 96, 122, 0, 81, 0, 0, 116),
+        DS(DSW_SINE, DSN_METAL, DSF_BP, 0, 0, 760, 760, 0, 0, 60, 84, 0, 0, 96, 34, 62, 100, 0, 0, 5, 0, 88),
+        DS(DSW_SINE, DSN_METAL, DSF_BP, 0, 0, 760, 760, 0, 0, 60, 84, 0, 0, 112, 40, 78, 112, 0, 0, 18, 8, 94),
      },
      {
-        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 574, 0, 6144, 28, 52, 76, 40, 127, 92, 0, 44, 70, 0, 0, 127, 12, 114),
-        DS(DSW_ADD, DSN_WHITE, DSF_BP, 0, 0, 885, 0, 6513, 10, 45, 72, 80, 113, 107, 0, 89, 127, 0, 0, 110, 20, 96),
-        DS(DSW_SINE, DSN_WHITE, DSF_BP, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 88, 20, 69, 120, 0, 73, 0, 10, 125),
-        DS(DSW_SINE, DSN_RING, DSF_BP, 0, 0, 0, 1300, 0, 0, 0, 0, 0, 0, 106, 10, 63, 123, 48, 12, 65, 0, 105),
-        DS(DSW_SINE, DSN_RING, DSF_BP, 0, 0, 0, 1300, 0, 0, 0, 0, 0, 0, 104, 10, 99, 117, 48, 12, 55, 0, 96),
+        DS(DSW_SINE, DSN_NONE, DSF_LP, 0, 0, 552, 0, 0, 80, 68, 98, 0, 120, 105, 12, 74, 12, 0, 0, 32, 48, 106),
+        DS(DSW_ADD, DSN_WHITE, DSF_BP, 0, 0, 1024, 0, 6144, 20, 50, 76, 69, 92, 123, 37, 76, 82, 0, 0, 50, 12, 110),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 694, 0, 0, 8, 60, 84, 0, 0, 94, 49, 96, 127, 0, 81, 20, 12, 120),
+        DS(DSW_SINE, DSN_METAL, DSF_BP, 0, 0, 760, 760, 0, 8, 60, 84, 0, 0, 108, 34, 62, 112, 0, 0, 22, 12, 92),
+        DS(DSW_SINE, DSN_METAL, DSF_BP, 0, 0, 820, 820, 0, 8, 60, 84, 0, 0, 120, 40, 96, 120, 0, 0, 30, 12, 118),
      },
-     50, 60, 1, 0, 20, 94},
-    {   /* Tech: raw techno: a hard distorted kick, a ringing clap, metallic hats */
+     32, 35, 1, 0, 16, 86},
+    {   /* Ambient: SLOOP's soft, dark kick and long, spacious percussion */
      {
-        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 502, 0, 12288, 112, 42, 80, 60, 127, 100, 0, 34, 50, 0, 0, 110, 127, 97),
-        DS(DSW_ADD, DSN_WHITE, DSF_BP, 0, 0, 960, 0, 7496, 10, 50, 58, 60, 90, 96, 40, 72, 125, 0, 0, 60, 70, 94),
-        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 82, 80, 96, 120, 0, 26, 0, 70, 84),
-        DS(DSW_SINE, DSN_FM, DSF_HP, 0, 0, 0, 1550, 0, 0, 0, 0, 0, 0, 110, 60, 44, 110, 40, 10, 30, 50, 91),
-        DS(DSW_SINE, DSN_FM, DSF_HP, 0, 0, 0, 1550, 0, 0, 0, 0, 0, 0, 108, 60, 90, 105, 40, 15, 0, 50, 65),
-     },
-     {
-        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 502, 0, 12288, 122, 44, 82, 60, 127, 100, 0, 34, 60, 0, 0, 127, 127, 101),
-        DS(DSW_ADD, DSN_WHITE, DSF_BP, 0, 0, 960, 0, 7496, 14, 50, 60, 70, 98, 99, 40, 75, 127, 0, 0, 80, 80, 98),
-        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 84, 80, 99, 127, 0, 24, 0, 80, 88),
-        DS(DSW_SINE, DSN_FM, DSF_HP, 0, 0, 0, 1550, 0, 0, 0, 0, 0, 0, 112, 60, 47, 123, 48, 10, 45, 50, 95),
-        DS(DSW_SINE, DSN_FM, DSF_HP, 0, 0, 0, 1550, 0, 0, 0, 0, 0, 0, 110, 60, 93, 117, 48, 15, 0, 50, 69),
-     },
-     64, 0, 1, 0, 0, 0},
-    {   /* Break: breaks: a punchy kick, a fat crunchy snare, soft cymbals, a room */
-     {
-        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 595, 0, 8192, 40, 50, 78, 60, 127, 94, 0, 40, 50, 0, 0, 90, 90, 98),
-        DS(DSW_ADD, DSN_WHITE, DSF_BP, 0, 0, 874, 0, 6554, 8, 50, 74, 100, 120, 98, 10, 82, 125, 0, 0, 90, 90, 88),
-        DS(DSW_SINE, DSN_WHITE, DSF_BP, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 82, 30, 76, 115, 0, 45, 0, 50, 103),
-        DS(DSW_SINE, DSN_RING, DSF_BP, 0, 0, 0, 1300, 0, 0, 0, 0, 0, 0, 103, 20, 62, 110, 30, 12, 40, 40, 93),
-        DS(DSW_SINE, DSN_RING, DSF_BP, 0, 0, 0, 1300, 0, 0, 0, 0, 0, 0, 101, 20, 90, 105, 30, 12, 30, 40, 84),
+        DS(DSW_SINE, DSN_NONE, DSF_LP, 0, 1, 490, 0, 0, 72, 71, 116, 0, 104, 64, 12, 74, 0, 0, 0, 0, 36, 97),
+        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 864, 0, 7296, 12, 56, 86, 127, 60, 96, 25, 104, 70, 0, 0, 0, 0, 108),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 694, 0, 0, 0, 60, 84, 0, 0, 69, 37, 107, 90, 0, 81, 0, 0, 127),
+        DS(DSW_SINE, DSN_METAL, DSF_BP, 0, 0, 892, 892, 0, 0, 60, 84, 0, 0, 110, 37, 79, 72, 0, 0, 10, 0, 90),
+        DS(DSW_SINE, DSN_METAL, DSF_BP, 0, 0, 892, 892, 0, 0, 60, 84, 0, 0, 115, 49, 116, 72, 0, 0, 0, 0, 126),
      },
      {
-        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 595, 0, 8192, 50, 52, 80, 60, 127, 94, 0, 40, 60, 0, 0, 110, 102, 102),
-        DS(DSW_ADD, DSN_WHITE, DSF_BP, 0, 0, 874, 0, 6554, 12, 50, 76, 110, 127, 101, 10, 85, 127, 0, 0, 110, 100, 92),
-        DS(DSW_SINE, DSN_WHITE, DSF_BP, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 84, 30, 79, 125, 0, 43, 0, 60, 107),
-        DS(DSW_SINE, DSN_RING, DSF_BP, 0, 0, 0, 1300, 0, 0, 0, 0, 0, 0, 105, 20, 65, 123, 38, 12, 55, 40, 97),
-        DS(DSW_SINE, DSN_RING, DSF_BP, 0, 0, 0, 1300, 0, 0, 0, 0, 0, 0, 103, 20, 93, 117, 38, 12, 45, 40, 88),
+        DS(DSW_SINE, DSN_NONE, DSF_LP, 0, 1, 490, 0, 0, 80, 71, 116, 0, 104, 84, 12, 74, 12, 0, 0, 20, 48, 101),
+        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 864, 0, 7296, 20, 56, 86, 127, 60, 116, 25, 104, 82, 0, 0, 20, 12, 112),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 694, 0, 0, 8, 60, 84, 0, 0, 89, 37, 107, 102, 0, 81, 20, 12, 127),
+        DS(DSW_SINE, DSN_METAL, DSF_BP, 0, 0, 892, 892, 0, 8, 60, 84, 0, 0, 127, 37, 79, 84, 0, 0, 30, 12, 94),
+        DS(DSW_SINE, DSN_METAL, DSF_BP, 0, 0, 892, 892, 0, 8, 60, 84, 0, 0, 127, 49, 116, 84, 0, 0, 20, 12, 127),
      },
-     48, 55, 2, 12, 15, 88},
+     24, 15, 1, 0, 12, 96},
+    {   /* Tribal: SLOOP's low tom-like kick and snare, bright white-noise hats */
+     {
+        DS(DSW_SINE, DSN_WHITE, DSF_LP, 0, 0, 512, 0, 0, 72, 76, 110, 0, 124, 79, 25, 50, 30, 0, 0, 18, 36, 99),
+        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 824, 0, 6528, 24, 66, 98, 57, 112, 93, 25, 76, 40, 0, 0, 30, 0, 97),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 694, 0, 0, 0, 60, 84, 0, 0, 74, 49, 96, 122, 0, 81, 0, 0, 118),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 0, 0, 694, 0, 0, 0, 60, 84, 0, 0, 91, 28, 58, 76, 0, 0, 0, 0, 86),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 0, 0, 760, 0, 0, 0, 60, 84, 0, 0, 84, 33, 98, 86, 0, 0, 0, 0, 108),
+     },
+     {
+        DS(DSW_SINE, DSN_WHITE, DSF_LP, 0, 0, 512, 0, 0, 80, 76, 110, 0, 124, 99, 25, 50, 42, 0, 0, 38, 48, 103),
+        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 824, 0, 6528, 32, 66, 98, 57, 112, 113, 25, 76, 52, 0, 0, 50, 12, 101),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 4, 0, 694, 0, 0, 8, 60, 84, 0, 0, 94, 49, 96, 127, 0, 81, 20, 12, 122),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 0, 0, 694, 0, 0, 8, 60, 84, 0, 0, 108, 28, 68, 96, 0, 0, 20, 12, 90),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 0, 0, 760, 0, 0, 8, 60, 84, 0, 0, 100, 33, 112, 102, 0, 0, 20, 12, 112),
+     },
+     32, 40, 2, 10, 14, 84},
 };
 #define CRD_NKIT ((uint32_t)(sizeof CRD_KITS / sizeof CRD_KITS[0]))
